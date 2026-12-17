@@ -89,7 +89,7 @@ class MainActivity : Activity() {
     private var indicatorLabel: TextView? = null
     private var focusLost = false
     private var dialogOpen = false
-    private var overlay: View? = null
+    private var lockOverlay: View? = null
     private var examCamView: TextureView? = null
     private var examFacing = CameraCharacteristics.LENS_FACING_FRONT
     private var netLost = false
@@ -643,7 +643,7 @@ class MainActivity : Activity() {
         violations++
         violationLabel?.text = "Pelanggaran: $violations"
         sendEvent("violation", reason)
-        if (overlay != null) return
+        if (lockOverlay != null) return
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -669,13 +669,13 @@ class MainActivity : Activity() {
             setOnClickListener {
                 if (sha256(input.text.toString()) == proctorHash) {
                     root.removeView(box)
-                    overlay = null
+                    lockOverlay = null
                     sendEvent("resume", "dilanjutkan pengawas")
                     examCamView?.let { startExamCamera(it) }
                 } else toast("Kata sandi salah")
             }
         })
-        overlay = box
+        lockOverlay = box
         root.addView(box, FrameLayout.LayoutParams(-1, -1))
     }
 
@@ -684,7 +684,7 @@ class MainActivity : Activity() {
     private fun teardown() {
         webView?.destroy()
         webView = null
-        overlay = null
+        lockOverlay = null
         examCamView = null
         violationLabel = null
         indicatorLabel = null
