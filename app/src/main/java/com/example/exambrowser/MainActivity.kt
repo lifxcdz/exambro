@@ -3,7 +3,6 @@ package com.example.exambrowser
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -12,8 +11,6 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.hardware.camera2.CameraCharacteristics
 import android.media.AudioManager
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
@@ -21,32 +18,35 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
-import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
 
 /**
- * Alur: Login (server + ID + sandi) -> Konfirmasi data & cek perangkat & token ujian -> Mode ujian.
- * Mode ujian: WebView terkunci, kamera proctoring (foto berkala ke server), heartbeat, laporan pelanggaran.
+ * Alur: Login (atau scan QR) -> konfirmasi data + cek perangkat + token -> mode ujian.
+ * Mode ujian: halaman soal dari server (atau link eksternal) di WebView terkunci, kamera proctoring,
+ * heartbeat, dan alarm nyaring + laporan ke dashboard untuk setiap pelanggaran.
  */
 class MainActivity : Activity() {
 
@@ -55,15 +55,17 @@ class MainActivity : Activity() {
         const val READY = 1
         const val EXAM = 2
         const val REQ_PERM = 100
+        const val GRACE_MS = 10000L
     }
 
     private val prefs by lazy { getSharedPreferences("exam", Context.MODE_PRIVATE) }
-    private val handler = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var root: FrameLayout
     private lateinit var camera: CameraPreview
+    private lateinit var alarm: Alarm
     private var screen = LOGIN
 
-    // profil peserta (dari server)
+    // profil peserta
     private var pid = ""
     private var pname = ""
     private var pschool = ""
@@ -71,8 +73,9 @@ class MainActivity : Activity() {
 
     // layar READY
     private var checkBox: LinearLayout? = null
-    private var startBtn: Button? = null
-    private var permBtn: Button? = null
+    private var summaryLabel: TextView? = null
+    private var startBtn: View? = null
+    private var permBtn: View? = null
     private var tokenInput: EditText? = null
     private var setupCamView: TextureView? = null
     private var cameraOn = false
@@ -87,11 +90,13 @@ class MainActivity : Activity() {
     private var violations = 0
     private var violationLabel: TextView? = null
     private var indicatorLabel: TextView? = null
-    private var focusLost = false
-    private var dialogOpen = false
+    private var overlayInfo: TextView? = null
     private var lockOverlay: View? = null
     private var examCamView: TextureView? = null
     private var examFacing = CameraCharacteristics.LENS_FACING_FRONT
+    private var examDone = false
+    private var graceUntil = 0L
+    private var lastViolationAt = 0L
     private var netLost = false
     private var lastLatency = 0L
     private val pendingEvents = mutableListOf<JSONObject>()
@@ -107,7 +112,7 @@ class MainActivity : Activity() {
                     maybeSendPhoto()
                 }
             }
-            handler.postDelayed(this, 5000)
+            mainHandler.postDelayed(this, 5000)
         }
     }
 
@@ -121,12 +126,14 @@ class MainActivity : Activity() {
             WindowManager.LayoutParams.FLAG_SECURE
         )
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.statusBarColor = Ui.PRIMARY
 
         camera = CameraPreview(this) { ok -> onCameraState(ok) }
+        alarm = Alarm(this)
         root = FrameLayout(this)
         setContentView(root)
         showLogin(null)
-        handler.postDelayed(ticker, 5000)
+        mainHandler.postDelayed(ticker, 5000)
     }
 
     override fun onResume() {
@@ -151,8 +158,9 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(ticker)
+        mainHandler.removeCallbacks(ticker)
         camera.stop()
+        alarm.stop()
         super.onDestroy()
     }
 
@@ -162,44 +170,61 @@ class MainActivity : Activity() {
         screen = LOGIN
         teardown()
         root.removeAllViews()
+        root.setBackgroundColor(Ui.BG)
 
-        val col = column()
-        col.addView(heading("Login Peserta"))
-        col.addView(TextView(this).apply {
-            text = "Masuk dengan akun dari penyelenggara ujian."
-            setPadding(0, dp(4), 0, dp(16))
-        })
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.addView(header("Exam Browser", "Masuk untuk mengikuti ujian"))
 
-        val server = field("Alamat server (contoh http://192.168.1.10:3000)", uri = true)
+        val card = Ui.card(this)
+        val server = Ui.field(this, "http://192.168.1.5:3000", uri = true)
         server.setText(prefs.getString("server", ""))
-        val id = field("ID peserta")
+        val id = Ui.field(this, "ID peserta")
         id.setText(prefs.getString("pid", ""))
-        val pass = field("Kata sandi", password = true)
-        col.addView(server)
-        col.addView(id)
-        col.addView(pass)
+        val pass = Ui.field(this, "Kata sandi", password = true)
+        val status = Ui.label(this, message.orEmpty(), 14f, Ui.RED)
 
-        val status = TextView(this).apply {
-            setTextColor(Color.parseColor("#C62828"))
-            setPadding(0, dp(8), 0, dp(8))
-            text = message.orEmpty()
+        addV(card, Ui.label(this, "Alamat server", 13f, Ui.MUTED))
+        addV(card, server, 4)
+        val scan = Ui.button(this, "Scan QR dari pengawas", Ui.TEAL, outlined = true)
+        addV(card, scan, 8)
+        addV(card, Ui.label(this, "ID peserta", 13f, Ui.MUTED), 16)
+        addV(card, id, 4)
+        addV(card, Ui.label(this, "Kata sandi", 13f, Ui.MUTED), 12)
+        addV(card, pass, 4)
+        addV(card, status, 12)
+        val btn = Ui.button(this, "Masuk")
+        addV(card, btn, 8)
+
+        val lp = LinearLayout.LayoutParams(-1, -2)
+        lp.setMargins(dp(16), -dp(32), dp(16), dp(24))
+        col.addView(card, lp)
+        root.addView(ScrollView(this).also { it.addView(col) }, ViewGroup.LayoutParams(-1, -1))
+
+        scan.setOnClickListener {
+            scanQr { raw ->
+                if (handleQr(raw)) {
+                    server.setText(prefs.getString("server", ""))
+                    toast("Alamat server terisi dari QR")
+                } else {
+                    toast("QR tidak dikenali")
+                }
+            }
         }
-        col.addView(status)
 
-        val btn = Button(this)
-        btn.text = "Masuk"
         btn.setOnClickListener {
             val base = Api.normalize(server.text.toString())
             val idText = id.text.toString().trim()
             val passText = pass.text.toString()
             if (base.isEmpty() || idText.isEmpty() || passText.isEmpty()) {
+                status.setTextColor(Ui.RED)
                 status.text = "Alamat server, ID, dan kata sandi wajib diisi"
                 return@setOnClickListener
             }
             Api.baseUrl = base
             Api.sessionToken = ""
             btn.isEnabled = false
-            status.setTextColor(Color.DKGRAY)
+            status.setTextColor(Ui.MUTED)
             status.text = "Menghubungi server..."
             val body = JSONObject().put("id", idText).put("password", passText)
             Api.postJson("/api/login", body) { r ->
@@ -215,13 +240,50 @@ class MainActivity : Activity() {
                     prefs.edit().putString("server", base).putString("pid", idText).apply()
                     showReady()
                 } else {
-                    status.setTextColor(Color.parseColor("#C62828"))
+                    status.setTextColor(Ui.RED)
                     status.text = r.message()
                 }
             }
         }
-        col.addView(btn)
-        root.addView(ScrollView(this).apply { addView(col) }, ViewGroup.LayoutParams(-1, -1))
+    }
+
+    // ---------------------------------------------------------------- QR
+
+    private fun scanQr(onResult: (String) -> Unit) {
+        try {
+            val options = GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                .build()
+            GmsBarcodeScanning.getClient(this, options).startScan()
+                .addOnSuccessListener { barcode -> onResult(barcode.rawValue.orEmpty()) }
+                .addOnFailureListener { toast("Pemindaian dibatalkan atau scanner QR tidak tersedia. Isi manual.") }
+        } catch (e: Exception) {
+            toast("Scanner QR tidak tersedia di HP ini. Isi manual.")
+        }
+    }
+
+    /** Format QR: exambro://join?server=http%3A%2F%2F192.168.1.5%3A3000&token=ABC123 (atau cukup alamat http). */
+    private fun handleQr(raw: String): Boolean {
+        val u = try {
+            Uri.parse(raw.trim())
+        } catch (e: Exception) {
+            return false
+        }
+        val scheme = u.scheme?.lowercase()
+        if (scheme == "exambro" && u.host == "join") {
+            val s = u.getQueryParameter("server")
+            val t = u.getQueryParameter("token")
+            if (s.isNullOrBlank()) return false
+            val ed = prefs.edit().putString("server", Api.normalize(s))
+            if (!t.isNullOrBlank()) ed.putString("qrToken", t)
+            ed.apply()
+            return true
+        }
+        if ((scheme == "http" || scheme == "https") && !u.authority.isNullOrBlank()) {
+            prefs.edit().putString("server", scheme + "://" + u.authority).apply()
+            return true
+        }
+        return false
     }
 
     // ---------------------------------------------- konfirmasi + cek perangkat
@@ -230,64 +292,92 @@ class MainActivity : Activity() {
         screen = READY
         teardown()
         root.removeAllViews()
+        root.setBackgroundColor(Ui.BG)
         cameraOn = false
         pingMs = -1L
 
-        val col = column()
-        col.addView(heading("Konfirmasi Data Peserta"))
-        col.addView(TextView(this).apply {
-            text = "Nama: $pname\nID: $pid\nInstansi: $pschool\nRuang: $proom"
-            setTextColor(Color.BLACK)
-            textSize = 16f
-            setPadding(0, dp(8), 0, dp(12))
-        })
-        col.addView(TextView(this).apply { text = "Pratinjau kamera depan" })
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.addView(header("Halo, $pname", "ID $pid · $pschool · $proom"))
+
+        // kartu kamera
+        val camCard = Ui.card(this)
+        addV(camCard, Ui.label(this, "Pratinjau kamera depan", 16f, Ui.INK, true))
         val tv = TextureView(this)
         setupCamView = tv
-        col.addView(FrameLayout(this).apply { addView(tv, FrameLayout.LayoutParams(dp(120), dp(160))) })
+        val camRow = FrameLayout(this)
+        camRow.addView(tv, FrameLayout.LayoutParams(dp(120), dp(160)))
+        addV(camCard, camRow, 10)
+        addV(camCard, Ui.label(this, "Wajahmu harus terlihat jelas selama ujian.", 13f, Ui.MUTED), 8)
+        val camLp = LinearLayout.LayoutParams(-1, -2)
+        camLp.setMargins(dp(16), -dp(32), dp(16), 0)
+        col.addView(camCard, camLp)
 
-        col.addView(TextView(this).apply {
-            text = "Syarat yang harus dipenuhi"
-            textSize = 18f
-            setTextColor(Color.BLACK)
-            setPadding(0, dp(16), 0, dp(6))
-        })
-        checkBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(checkBox)
+        // kartu syarat
+        val checkCard = Ui.card(this)
+        addV(checkCard, Ui.label(this, "Kesiapan perangkat", 16f, Ui.INK, true))
+        val summary = Ui.label(this, "", 13f, Ui.PRIMARY, true)
+        summaryLabel = summary
+        addV(checkCard, summary, 2)
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        checkBox = box
+        addV(checkCard, box, 8)
+        val perm = Ui.button(this, "Beri izin kamera dan mikrofon", Ui.AMBER)
+        permBtn = perm
+        addV(checkCard, perm, 10)
+        val again = Ui.button(this, "Periksa ulang", Ui.PRIMARY, outlined = true)
+        addV(checkCard, again, 8)
+        col.addView(checkCard, cardLp(12))
 
-        permBtn = Button(this).apply {
-            text = "Beri Izin Kamera dan Mikrofon"
-            setOnClickListener {
-                requestPermissions(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO), REQ_PERM)
-            }
+        // kartu token
+        val tokenCard = Ui.card(this)
+        addV(tokenCard, Ui.label(this, "Token ujian", 16f, Ui.INK, true))
+        val token = Ui.field(this, "Masukkan token dari pengawas")
+        token.setText(prefs.getString("qrToken", ""))
+        tokenInput = token
+        addV(tokenCard, token, 8)
+        val scanToken = Ui.button(this, "Scan QR token", Ui.TEAL, outlined = true)
+        addV(tokenCard, scanToken, 8)
+        val start = Ui.button(this, "Mulai Ujian", Ui.GREEN)
+        start.isEnabled = false
+        startBtn = start
+        addV(tokenCard, start, 12)
+        val out = Ui.button(this, "Keluar akun", Ui.RED, outlined = true)
+        addV(tokenCard, out, 8)
+        col.addView(tokenCard, cardLp(12, 24))
+
+        root.addView(ScrollView(this).also { it.addView(col) }, ViewGroup.LayoutParams(-1, -1))
+
+        perm.setOnClickListener {
+            requestPermissions(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO), REQ_PERM)
         }
-        col.addView(permBtn)
-        col.addView(Button(this).apply {
-            text = "Periksa Ulang"
-            setOnClickListener {
-                startSetupCamera()
-                pingServer()
+        again.setOnClickListener {
+            startSetupCamera()
+            pingServer()
+            refreshChecklist()
+        }
+        token.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {
                 refreshChecklist()
             }
+
+            override fun afterTextChanged(s: Editable?) {}
         })
-
-        val token = field("Token ujian")
-        token.onChange { refreshChecklist() }
-        tokenInput = token
-        col.addView(token)
-
-        startBtn = Button(this).apply {
-            text = "Mulai Ujian"
-            isEnabled = false
-            setOnClickListener { onStartClicked() }
+        scanToken.setOnClickListener {
+            scanQr { raw ->
+                if (handleQr(raw)) {
+                    token.setText(prefs.getString("qrToken", ""))
+                    toast("Token terisi dari QR")
+                } else {
+                    toast("QR tidak dikenali")
+                }
+            }
         }
-        col.addView(startBtn)
-        col.addView(Button(this).apply {
-            text = "Keluar Akun"
-            setOnClickListener { logoutToLogin("logout", null) }
-        })
+        start.setOnClickListener { onStartClicked() }
+        out.setOnClickListener { logoutToLogin("logout", null) }
 
-        root.addView(ScrollView(this).apply { addView(col) }, ViewGroup.LayoutParams(-1, -1))
         startSetupCamera()
         pingServer()
         refreshChecklist()
@@ -317,16 +407,33 @@ class MainActivity : Activity() {
         )
 
         box.removeAllViews()
-        items.forEach { (label, ok) ->
-            box.addView(TextView(this).apply {
-                text = (if (ok) "✔  " else "✖  ") + label
-                setTextColor(if (ok) Color.parseColor("#2E7D32") else Color.parseColor("#C62828"))
-                textSize = 15f
-                setPadding(0, dp(3), 0, dp(3))
-            })
-        }
-        startBtn?.isEnabled = items.all { it.second }
+        items.forEach { (label, ok) -> box.addView(checkRow(label, ok)) }
+        val okCount = items.count { it.second }
+        summaryLabel?.text = "$okCount dari ${items.size} syarat terpenuhi"
+        summaryLabel?.setTextColor(if (okCount == items.size) Ui.GREEN else Ui.PRIMARY)
+        val allOk = okCount == items.size
+        startBtn?.isEnabled = allOk
+        startBtn?.alpha = if (allOk) 1f else 0.45f
         permBtn?.visibility = if (cam && mic) View.GONE else View.VISIBLE
+    }
+
+    private fun checkRow(label: String, ok: Boolean): LinearLayout {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(0, dp(5), 0, dp(5))
+        val badge = TextView(this)
+        badge.text = if (ok) "✓" else "✕"
+        badge.setTextColor(Color.WHITE)
+        badge.textSize = 12f
+        badge.gravity = Gravity.CENTER
+        badge.background = Ui.circle(if (ok) Ui.GREEN else Ui.RED)
+        row.addView(badge, LinearLayout.LayoutParams(dp(22), dp(22)))
+        val t = Ui.label(this, label, 14f, if (ok) Ui.INK else Ui.RED)
+        val lp = LinearLayout.LayoutParams(-2, -2)
+        lp.leftMargin = dp(10)
+        row.addView(t, lp)
+        return row
     }
 
     private fun startSetupCamera() {
@@ -358,7 +465,8 @@ class MainActivity : Activity() {
                     j.optString("examUrl"),
                     j.optString("proctorHash"),
                     hosts,
-                    j.optInt("photoIntervalSec", 60)
+                    j.optInt("photoIntervalSec", 60),
+                    j.optBoolean("builtin", false)
                 )
             } else if (r.code == 401) {
                 logoutToLogin("expired", "Sesi tidak valid atau direset pengawas. Silakan login ulang.")
@@ -389,8 +497,9 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- ujian
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun startExam(url: String, hash: String, extraHosts: List<String>, photoSec: Int) {
-        val mainHost = Uri.parse(url).host?.lowercase().orEmpty()
+    private fun startExam(url: String, hash: String, extraHosts: List<String>, photoSec: Int, builtin: Boolean) {
+        val examUrl = if (builtin) Api.baseUrl + "/exam?t=" + Uri.encode(Api.sessionToken) else url
+        val mainHost = Uri.parse(if (builtin) Api.baseUrl else url).host?.lowercase().orEmpty()
         if (mainHost.isEmpty() || hash.isEmpty()) {
             toast("Konfigurasi ujian dari server belum lengkap")
             refreshChecklist()
@@ -401,91 +510,87 @@ class MainActivity : Activity() {
         camera.stop()
         proctorHash = hash
         photoIntervalSec = photoSec
-        allowedHosts = listOf(mainHost) + extraHosts
+        allowedHosts = if (builtin) listOf(mainHost) else listOf(mainHost) + extraHosts
         violations = 0
-        focusLost = false
+        examDone = false
         netLost = false
         lastLatency = 0L
+        lastViolationAt = 0L
         lastPhotoAt = System.currentTimeMillis()
+        graceUntil = System.currentTimeMillis() + GRACE_MS // dialog screen pinning tidak dihitung
         examFacing = CameraCharacteristics.LENS_FACING_FRONT
         root.removeAllViews()
+        root.setBackgroundColor(Color.WHITE)
 
-        val wv = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.setSupportMultipleWindows(false)
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            settings.cacheMode = WebSettings.LOAD_DEFAULT
-            isLongClickable = false
-            setOnLongClickListener { true } // matikan copy/paste via long press
-            isHapticFeedbackEnabled = false
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                    val host = request.url.host?.lowercase() ?: return true
-                    val ok = allowedHosts.any { host == it || host.endsWith(".$it") }
-                    if (!ok) {
-                        toast("Halaman ini diblokir saat ujian")
-                        sendEvent("blocked_url", host)
-                    }
-                    return !ok
+        val examBox = LinearLayout(this)
+        examBox.orientation = LinearLayout.VERTICAL
+
+        // bar atas: kamera, indikator, tombol
+        val bar = LinearLayout(this)
+        bar.orientation = LinearLayout.HORIZONTAL
+        bar.gravity = Gravity.CENTER_VERTICAL
+        bar.background = Ui.gradient(Ui.DARK, Ui.PRIMARY)
+        bar.setPadding(dp(10), dp(10), dp(10), dp(10))
+
+        val tv = TextureView(this)
+        examCamView = tv
+        bar.addView(tv, LinearLayout.LayoutParams(dp(54), dp(72)))
+
+        val info = LinearLayout(this)
+        info.orientation = LinearLayout.VERTICAL
+        info.setPadding(dp(10), 0, dp(6), 0)
+        val ind = Ui.label(this, "", 12f, Color.WHITE)
+        indicatorLabel = ind
+        val viol = Ui.label(this, "Pelanggaran: 0", 13f, Color.parseColor("#FDE68A"), true)
+        violationLabel = viol
+        info.addView(ind)
+        info.addView(viol)
+        bar.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+
+        val btns = LinearLayout(this)
+        btns.orientation = LinearLayout.VERTICAL
+        val swap = Ui.smallButton(this, "Ganti kamera", Ui.TEAL)
+        val exit = Ui.smallButton(this, "Keluar", Ui.RED)
+        btns.addView(swap, LinearLayout.LayoutParams(-2, -2))
+        val exitLp = LinearLayout.LayoutParams(-1, -2)
+        exitLp.topMargin = dp(6)
+        btns.addView(exit, exitLp)
+        bar.addView(btns, LinearLayout.LayoutParams(-2, -2))
+        examBox.addView(bar, LinearLayout.LayoutParams(-1, -2))
+
+        swap.setOnClickListener { toggleExamCamera() }
+        exit.setOnClickListener {
+            if (examDone) logoutToLogin("finished", "Ujian selesai. Terima kasih!")
+            else onViolation("Menekan tombol Keluar")
+        }
+
+        val wv = WebView(this)
+        wv.settings.javaScriptEnabled = true
+        wv.settings.domStorageEnabled = true
+        wv.settings.setSupportMultipleWindows(false)
+        wv.settings.allowFileAccess = false
+        wv.settings.allowContentAccess = false
+        wv.settings.cacheMode = WebSettings.LOAD_DEFAULT
+        wv.isLongClickable = false
+        wv.setOnLongClickListener { true } // matikan copy/paste via long press
+        wv.isHapticFeedbackEnabled = false
+        if (builtin) wv.addJavascriptInterface(Bridge(), "ExamApp")
+        wv.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val host = request.url.host?.lowercase() ?: return true
+                val ok = allowedHosts.any { host == it || host.endsWith(".$it") }
+                if (!ok) {
+                    toast("Halaman ini diblokir saat ujian")
+                    sendEvent("blocked_url", host)
                 }
+                return !ok
             }
         }
         webView = wv
-        root.addView(wv, FrameLayout.LayoutParams(-1, -1))
+        examBox.addView(wv, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(examBox, FrameLayout.LayoutParams(-1, -1))
 
-        // tombol keluar (butuh kata sandi pengawas)
-        root.addView(
-            TextView(this).apply {
-                text = "  Keluar  "
-                setTextColor(Color.WHITE)
-                setBackgroundColor(Color.parseColor("#99000000"))
-                setPadding(dp(8), dp(6), dp(8), dp(6))
-                setOnClickListener { askPassword("Kata sandi pengawas untuk keluar") { exitExam() } }
-            },
-            FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = dp(24) }
-        )
-
-        // panel kiri atas: kamera + ganti kamera + indikator
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#99000000"))
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-        }
-        val tv = TextureView(this)
-        examCamView = tv
-        panel.addView(tv, LinearLayout.LayoutParams(dp(84), dp(112)))
-        panel.addView(TextView(this).apply {
-            text = "Ganti kamera"
-            setTextColor(Color.WHITE)
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setPadding(0, dp(4), 0, dp(2))
-            setOnClickListener { toggleExamCamera() }
-        })
-        indicatorLabel = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            textSize = 10f
-            gravity = Gravity.CENTER
-        }
-        panel.addView(indicatorLabel)
-        violationLabel = TextView(this).apply {
-            text = "Pelanggaran: 0"
-            setTextColor(Color.WHITE)
-            textSize = 10f
-            gravity = Gravity.CENTER
-        }
-        panel.addView(violationLabel)
-        root.addView(
-            panel,
-            FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
-                topMargin = dp(24)
-                leftMargin = dp(4)
-            }
-        )
         updateIndicators()
-
         hideSystemUi()
         try {
             startLockTask() // screen pinning; kiosk penuh butuh device owner
@@ -494,7 +599,26 @@ class MainActivity : Activity() {
         sendEvent("exam_started_app", "Android ${Build.VERSION.RELEASE}, ${Build.MODEL}")
         // jeda singkat supaya kamera dari layar sebelumnya benar-benar tertutup
         tv.postDelayed({ if (screen == EXAM) startExamCamera(tv) }, 500)
-        wv.loadUrl(url)
+        wv.loadUrl(examUrl)
+    }
+
+    /** Jembatan JavaScript, hanya dipasang untuk halaman ujian bawaan dari server sendiri. */
+    private inner class Bridge {
+        @JavascriptInterface
+        fun finished() {
+            runOnUiThread {
+                examDone = true
+                alarm.stop()
+                removeOverlay()
+            }
+        }
+
+        @JavascriptInterface
+        fun close() {
+            runOnUiThread {
+                if (screen == EXAM) logoutToLogin("finished", "Ujian selesai. Terima kasih!")
+            }
+        }
     }
 
     private fun startExamCamera(tv: TextureView) {
@@ -516,13 +640,10 @@ class MainActivity : Activity() {
         examCamView?.let { startExamCamera(it) }
     }
 
-    private fun exitExam() {
-        logoutToLogin("exit", "Ujian ditutup")
-    }
-
-    /** Keluar dari sesi: lepas pinning, beri tahu server, kembali ke layar login. */
+    /** Keluar dari sesi: matikan alarm, lepas pinning, beri tahu server, kembali ke login. */
     private fun logoutToLogin(reason: String, message: String?) {
         camera.stop()
+        alarm.stop()
         if (screen == EXAM) {
             try {
                 stopLockTask()
@@ -570,7 +691,6 @@ class MainActivity : Activity() {
                 else -> {
                     if (!netLost) {
                         netLost = true
-                        // dicatat lokal, dikirim begitu koneksi pulih
                         pendingEvents.add(eventJson("network_lost", ""))
                     }
                 }
@@ -580,7 +700,7 @@ class MainActivity : Activity() {
     }
 
     private fun maybeSendPhoto() {
-        if (photoIntervalSec <= 0) return
+        if (photoIntervalSec <= 0 || examDone) return
         val now = System.currentTimeMillis()
         if (now - lastPhotoAt < photoIntervalSec * 1000L) return
         val tv = examCamView ?: return
@@ -618,19 +738,15 @@ class MainActivity : Activity() {
         }
     }
 
-    // ------------------------------------------------- deteksi pelanggaran
+    // ------------------------------------------------- pelanggaran + alarm
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (screen != EXAM) return
         if (hasFocus) {
             hideSystemUi()
-            if (focusLost && !dialogOpen) {
-                focusLost = false
-                onViolation("Terdeteksi keluar dari layar ujian")
-            }
-        } else if (!dialogOpen) {
-            focusLost = true
+        } else if (System.currentTimeMillis() > graceUntil) {
+            onViolation("Keluar dari layar ujian")
         }
     }
 
@@ -639,44 +755,81 @@ class MainActivity : Activity() {
         if (screen == EXAM && isInMultiWindowMode) onViolation("Terdeteksi mode split screen")
     }
 
+    @Deprecated("Tombol kembali dicatat sebagai pelanggaran saat ujian")
+    override fun onBackPressed() {
+        if (screen == EXAM) {
+            if (!examDone) onViolation("Menekan tombol Kembali")
+        } else {
+            super.onBackPressed()
+        }
+    }
+
+    private fun removeOverlay() {
+        lockOverlay?.let { root.removeView(it) }
+        lockOverlay = null
+        overlayInfo = null
+    }
+
     private fun onViolation(reason: String) {
-        violations++
-        violationLabel?.text = "Pelanggaran: $violations"
-        sendEvent("violation", reason)
-        if (lockOverlay != null) return
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#F2000000"))
-            setPadding(dp(32), dp(32), dp(32), dp(32))
-            isClickable = true
+        if (examDone || screen != EXAM) return
+        val now = System.currentTimeMillis()
+        if (now - lastViolationAt > 1500L) {
+            lastViolationAt = now
+            violations++
+            violationLabel?.text = "Pelanggaran: $violations"
+            sendEvent("violation", reason)
         }
-        box.addView(TextView(this).apply {
-            text = "$reason\nPelanggaran ke-$violations\n\nSerahkan HP ke pengawas."
-            setTextColor(Color.WHITE)
-            textSize = 18f
-            gravity = Gravity.CENTER
-        })
-        val input = EditText(this).apply {
-            hint = "Kata sandi pengawas"
-            setHintTextColor(Color.LTGRAY)
-            setTextColor(Color.WHITE)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        alarm.start()
+        val text = "$reason\nPelanggaran ke-$violations"
+        if (lockOverlay != null) {
+            overlayInfo?.text = text
+            return
         }
-        box.addView(input)
-        box.addView(Button(this).apply {
-            text = "Lanjutkan Ujian"
-            setOnClickListener {
-                if (sha256(input.text.toString()) == proctorHash) {
-                    root.removeView(box)
-                    lockOverlay = null
-                    sendEvent("resume", "dilanjutkan pengawas")
-                    examCamView?.let { startExamCamera(it) }
-                } else toast("Kata sandi salah")
+
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.gravity = Gravity.CENTER
+        box.background = Ui.gradient(Color.parseColor("#7F1D1D"), Ui.RED)
+        box.setPadding(dp(28), dp(28), dp(28), dp(28))
+        box.isClickable = true
+
+        addV(box, centered(Ui.label(this, "⚠", 64f, Color.WHITE)))
+        addV(box, centered(Ui.label(this, "PELANGGARAN TERDETEKSI", 22f, Color.WHITE, true)), 4)
+        val info = centered(Ui.label(this, text, 16f, Color.parseColor("#FEE2E2")))
+        overlayInfo = info
+        addV(box, info, 10)
+        addV(box, centered(Ui.label(this, "Alarm berbunyi sampai pengawas memasukkan kata sandi.", 13f, Color.parseColor("#FDE68A"))), 10)
+
+        val input = Ui.field(this, "Kata sandi pengawas", password = true)
+        addV(box, input, 20)
+        val resume = Ui.button(this, "Lanjutkan Ujian", Ui.GREEN)
+        addV(box, resume, 12)
+        val leave = Ui.button(this, "Keluar dari Ujian", Color.WHITE, outlined = true)
+        addV(box, leave, 8)
+
+        resume.setOnClickListener {
+            if (sha256(input.text.toString()) == proctorHash) {
+                alarm.stop()
+                removeOverlay()
+                sendEvent("resume", "dilanjutkan pengawas")
+                examCamView?.let { startExamCamera(it) }
+            } else {
+                toast("Kata sandi salah")
             }
-        })
-        lockOverlay = box
-        root.addView(box, FrameLayout.LayoutParams(-1, -1))
+        }
+        leave.setOnClickListener {
+            if (sha256(input.text.toString()) == proctorHash) {
+                logoutToLogin("exit", "Ujian ditutup oleh pengawas")
+            } else {
+                toast("Kata sandi salah")
+            }
+        }
+
+        val scroll = ScrollView(this)
+        scroll.isFillViewport = true
+        scroll.addView(box, ViewGroup.LayoutParams(-1, -2))
+        lockOverlay = scroll
+        root.addView(scroll, FrameLayout.LayoutParams(-1, -1))
     }
 
     // -------------------------------------------------------------- utilitas
@@ -685,31 +838,43 @@ class MainActivity : Activity() {
         webView?.destroy()
         webView = null
         lockOverlay = null
+        overlayInfo = null
         examCamView = null
         violationLabel = null
         indicatorLabel = null
         setupCamView = null
         checkBox = null
+        summaryLabel = null
         startBtn = null
         permBtn = null
         tokenInput = null
     }
 
-    private fun askPassword(title: String, onOk: () -> Unit) {
-        val input = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        dialogOpen = true
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setView(input)
-            .setPositiveButton("OK") { _, _ ->
-                dialogOpen = false
-                if (sha256(input.text.toString()) == proctorHash) onOk() else toast("Kata sandi salah")
-            }
-            .setNegativeButton("Batal") { _, _ -> dialogOpen = false }
-            .setOnCancelListener { dialogOpen = false }
-            .show()
+    private fun header(title: String, sub: String): LinearLayout {
+        val h = LinearLayout(this)
+        h.orientation = LinearLayout.VERTICAL
+        h.background = Ui.headerBg(this)
+        h.setPadding(dp(24), dp(56), dp(24), dp(56))
+        addV(h, Ui.label(this, title, 28f, Color.WHITE, true))
+        addV(h, Ui.label(this, sub, 15f, Color.parseColor("#E0E7FF")), 4)
+        return h
+    }
+
+    private fun centered(t: TextView): TextView {
+        t.gravity = Gravity.CENTER
+        return t
+    }
+
+    private fun addV(parent: LinearLayout, v: View, topDp: Int = 0) {
+        val lp = LinearLayout.LayoutParams(-1, -2)
+        lp.topMargin = dp(topDp)
+        parent.addView(v, lp)
+    }
+
+    private fun cardLp(topDp: Int, bottomDp: Int = 0): LinearLayout.LayoutParams {
+        val lp = LinearLayout.LayoutParams(-1, -2)
+        lp.setMargins(dp(16), dp(topDp), dp(16), dp(bottomDp))
+        return lp
     }
 
     private fun hasPerm(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
@@ -744,39 +909,6 @@ class MainActivity : Activity() {
         return paths.any { File(it).exists() } || (Build.TAGS?.contains("test-keys") == true)
     }
 
-    private fun column() = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(24), dp(48), dp(24), dp(24))
-        setBackgroundColor(Color.WHITE)
-    }
-
-    private fun heading(t: String) = TextView(this).apply {
-        text = t
-        textSize = 24f
-        setTextColor(Color.BLACK)
-    }
-
-    private fun field(hint: String, uri: Boolean = false, password: Boolean = false) = EditText(this).apply {
-        this.hint = hint
-        inputType = when {
-            password -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            uri -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            else -> InputType.TYPE_CLASS_TEXT
-        }
-        setSingleLine()
-    }
-
-    private fun EditText.onChange(block: () -> Unit) {
-        addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                block()
-            }
-
-            override fun afterTextChanged(s: Editable?) {}
-        })
-    }
-
     @Suppress("DEPRECATION")
     private fun hideSystemUi() {
         window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
@@ -787,16 +919,10 @@ class MainActivity : Activity() {
             or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
     }
 
-    @Deprecated("Back dimatikan saat ujian")
-    override fun onBackPressed() {
-        if (screen != EXAM) super.onBackPressed()
-        // saat ujian: abaikan tombol back
-    }
-
     private fun sha256(s: String): String =
         MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun dp(v: Int) = Ui.dp(this, v)
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 }
