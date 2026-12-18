@@ -29,3 +29,8 @@ android {
         jvmTarget = "17"
     }
 }
+
+dependencies {
+    // Scanner QR bawaan Google (tanpa izin kamera, butuh Google Play Services di HP)
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+}
