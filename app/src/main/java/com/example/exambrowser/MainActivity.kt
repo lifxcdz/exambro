@@ -11,6 +11,8 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.hardware.camera2.CameraCharacteristics
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
@@ -98,6 +100,7 @@ class MainActivity : Activity() {
     private var graceUntil = 0L
     private var lastViolationAt = 0L
     private var netLost = false
+    private var netOverlay: View? = null
     private var lastLatency = 0L
     private val pendingEvents = mutableListOf<JSONObject>()
 
@@ -108,6 +111,8 @@ class MainActivity : Activity() {
             when (screen) {
                 READY -> pingServer()
                 EXAM -> {
+                    if (!deviceOnline()) setNetLost(true)
+                    else if (netLost && tick % 3 != 0) sendHeartbeat() // cek cepat apakah server sudah terjangkau
                     if (tick % 3 == 0) sendHeartbeat()
                     maybeSendPhoto()
                 }
@@ -666,6 +671,67 @@ class MainActivity : Activity() {
         else -> "Stabil"
     }
 
+    /** Perangkat punya jaringan (Wi-Fi/data) yang aktif. */
+    private fun deviceOnline(): Boolean {
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val net = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(net) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        } catch (e: Exception) {
+            true
+        }
+    }
+
+    /** Ujian wajib online: kalau jaringan putus, layar ujian ditutup sampai tersambung lagi. */
+    private fun setNetLost(lost: Boolean) {
+        if (screen != EXAM) return
+        if (lost) {
+            if (!netLost) {
+                netLost = true
+                pendingEvents.add(eventJson("network_lost", "jaringan terputus"))
+                updateIndicators()
+            }
+            if (netOverlay == null && !examDone) showNetOverlay()
+        } else {
+            if (netLost) {
+                netLost = false
+                sendEvent("network_restored", "")
+                flushPending()
+                updateIndicators()
+            }
+            removeNetOverlay()
+        }
+    }
+
+    private fun showNetOverlay() {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.gravity = Gravity.CENTER
+        box.background = Ui.gradient(Color.parseColor("#1E3A8A"), Ui.PRIMARY)
+        box.setPadding(dp(28), dp(28), dp(28), dp(28))
+        box.isClickable = true
+        addV(box, centered(Ui.label(this, "📡", 64f, Color.WHITE)))
+        addV(box, centered(Ui.label(this, "JARINGAN TERPUTUS", 22f, Color.WHITE, true)), 4)
+        addV(box, centered(Ui.label(this, "Ujian ini wajib online. Nyalakan Wi-Fi atau data seluler dan pastikan terhubung ke server. Layar ujian terbuka otomatis setelah tersambung. Waktu ujian tetap berjalan.", 15f, Color.parseColor("#DBEAFE"))), 10)
+        val retry = Ui.button(this, "Coba sambungkan lagi", Ui.GREEN)
+        addV(box, retry, 20)
+        retry.setOnClickListener { sendHeartbeat() }
+        val v = ScrollView(this)
+        v.isFillViewport = true
+        v.addView(box, ViewGroup.LayoutParams(-1, -2))
+        netOverlay = v
+        root.addView(v, FrameLayout.LayoutParams(-1, -1))
+        lockOverlay?.bringToFront()
+    }
+
+    private fun removeNetOverlay() {
+        netOverlay?.let { root.removeView(it) }
+        netOverlay = null
+    }
+
     private fun updateIndicators() {
         indicatorLabel?.text = "Baterai ${batteryPct()}%\nJaringan: ${netLabel()}"
     }
@@ -682,18 +748,10 @@ class MainActivity : Activity() {
                 r.code == 401 -> logoutToLogin("expired", "Sesi direset oleh pengawas. Silakan login ulang.")
                 r.ok -> {
                     lastLatency = r.ms
-                    if (netLost) {
-                        netLost = false
-                        sendEvent("network_restored", "")
-                    }
+                    setNetLost(false)
                     flushPending()
                 }
-                else -> {
-                    if (!netLost) {
-                        netLost = true
-                        pendingEvents.add(eventJson("network_lost", ""))
-                    }
-                }
+                else -> setNetLost(true)
             }
             updateIndicators()
         }
@@ -838,6 +896,7 @@ class MainActivity : Activity() {
         webView?.destroy()
         webView = null
         lockOverlay = null
+        netOverlay = null
         overlayInfo = null
         examCamView = null
         violationLabel = null
