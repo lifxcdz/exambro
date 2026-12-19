@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Ujian</title>
+<style>
+  :root {
+    --ind: #4f46e5; --vio: #7c3aed; --teal: #0d9488; --green: #16a34a; --red: #dc2626; --amber: #f59e0b;
+    --bg: #eef2ff; --ink: #1e1b4b; --mut: #6b7280; --card: #ffffff; --line: #c7d2fe;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink);
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  input { -webkit-user-select: text; user-select: text; }
+  h1, h2, h3 { margin: 0; line-height: 1.2; }
+  button { font: inherit; cursor: pointer; border: 0; }
+  #app { min-height: 100vh; display: flex; flex-direction: column; }
+
+  .top { background: linear-gradient(135deg, var(--ind), var(--vio)); color: #fff; padding: 18px 16px 26px; border-radius: 0 0 24px 24px; }
+  .top small { opacity: .85; font-size: 13px; }
+  .top h1 { font-size: 22px; margin-top: 2px; }
+  .body { padding: 16px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
+  .card { background: var(--card); border-radius: 16px; padding: 16px; box-shadow: 0 2px 10px rgba(79,70,229,.10); }
+
+  /* beranda subtes */
+  .sub { display: flex; gap: 12px; align-items: center; border-left: 6px solid var(--line); }
+  .sub.jalan { border-color: var(--amber); } .sub.selesai { border-color: var(--green); } .sub.next { border-color: var(--ind); }
+  .sub .info { flex: 1; min-width: 0; }
+  .sub h3 { font-size: 17px; overflow-wrap: anywhere; }
+  .sub p { margin: 2px 0 0; color: var(--mut); font-size: 14px; }
+  .chip { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 700; color: #fff; background: var(--mut); }
+  .chip.jalan { background: var(--amber); } .chip.selesai { background: var(--green); }
+  .btn { padding: 12px 20px; border-radius: 12px; font-weight: 700; color: #fff; background: linear-gradient(135deg, var(--ind), var(--vio)); }
+  .btn.green { background: linear-gradient(135deg, #16a34a, #0d9488); }
+  .btn.red { background: linear-gradient(135deg, #dc2626, #be123c); }
+  .btn.ghost { background: #e0e7ff; color: var(--ind); }
+  .btn[disabled] { opacity: .45; }
+
+  /* soal */
+  .qtop { background: linear-gradient(135deg, var(--ind), var(--vio)); color: #fff; padding: 12px 16px; position: sticky; top: 0; z-index: 3; }
+  .qrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .qrow b { font-size: 16px; overflow-wrap: anywhere; }
+  .tm { background: rgba(255,255,255,.2); padding: 4px 12px; border-radius: 99px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tm.low { background: var(--red); animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .55; } }
+  .bar { height: 6px; background: rgba(255,255,255,.3); border-radius: 9px; margin-top: 10px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: #fde68a; border-radius: 9px; transition: width .25s; }
+  .qno { display: inline-block; background: #e0e7ff; color: var(--ind); font-weight: 700; font-size: 13px; padding: 3px 12px; border-radius: 99px; margin-bottom: 10px; }
+  .qtext { font-size: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .qimg { max-width: 100%; border-radius: 12px; margin-top: 12px; }
+  .opts { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+  .opt { display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px; background: #f5f7ff; color: var(--ink); border: 2px solid var(--line); border-radius: 14px; font-size: 16px; }
+  .opt .L { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: var(--ind); font-weight: 700; border: 2px solid var(--line); }
+  .opt span:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .opt.on { background: linear-gradient(135deg, var(--ind), var(--vio)); color: #fff; border-color: transparent; }
+  .opt.on .L { background: #fff; color: var(--vio); border-color: #fff; }
+  .isi { width: 100%; margin-top: 16px; padding: 14px; font-size: 18px; border: 2px solid var(--line); border-radius: 14px; background: #f5f7ff; color: var(--ink); }
+  .isi:focus { outline: 0; border-color: var(--ind); }
+  .nav { position: sticky; bottom: 0; background: #fff; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 8px; box-shadow: 0 -4px 14px rgba(0,0,0,.08); z-index: 3; }
+  .nav .btn { flex: 1; padding: 12px 8px; }
+
+  /* daftar soal */
+  .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 12px; }
+  .cell { aspect-ratio: 1; border-radius: 12px; font-weight: 700; background: #e5e7eb; color: #374151; }
+  .cell.ans { background: var(--green); color: #fff; } .cell.cur { outline: 3px solid var(--ind); outline-offset: 1px; }
+  .legend { display: flex; gap: 14px; font-size: 13px; color: var(--mut); margin-top: 10px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 5px; vertical-align: -1px; }
+
+  #modal { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: none; align-items: flex-end; justify-content: center; z-index: 10; }
+  #modal.on { display: flex; }
+  .sheet { background: #fff; width: 100%; max-width: 560px; border-radius: 22px 22px 0 0; padding: 20px 16px calc(20px + env(safe-area-inset-bottom, 0px)); max-height: 88vh; overflow: auto; }
+  .sheet h2 { font-size: 20px; }
+  .sheet p { color: var(--mut); margin: 6px 0 0; }
+  .row { display: flex; gap: 10px; margin-top: 18px; }
+  .row .btn { flex: 1; }
+
+  .center { text-align: center; padding: 36px 20px; }
+  .big { width: 96px; height: 96px; border-radius: 50%; margin: 0 auto 16px; display: grid; place-items: center; color: #fff; font-size: 52px; background: linear-gradient(135deg, #16a34a, #0d9488); }
+  .score { font-size: 56px; font-weight: 800; color: var(--ind); margin: 8px 0 0; }
+  #toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: #111827; color: #fff; padding: 10px 16px; border-radius: 12px; display: none; z-index: 20; max-width: 90%; text-align: center; }
+  #off { display: none; position: fixed; top: 0; left: 0; right: 0; background: var(--red); color: #fff; text-align: center; padding: 6px 10px; font-size: 13px; z-index: 30; }
+</style>
+</head>
+<body>
+<div id="off">Koneksi terputus. Jawaban dikirim otomatis saat tersambung lagi.</div>
+<div id="app"></div>
+<div id="modal"></div>
+<div id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var TOKEN = '';
+  try { TOKEN = new URLSearchParams(location.search).get('t') || sessionStorage.getItem('t') || ''; } catch (e) {}
+  try { sessionStorage.setItem('t', TOKEN); history.replaceState(null, '', location.pathname); } catch (e) {}
+
+  var S = null, view = 'home', qi = 0, curSubId = '', deadline = 0, tmr = null, ans = {}, pending = {}, debounce = {};
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.style.display = 'block';
+    clearTimeout(toast.h); toast.h = setTimeout(function () { t.style.display = 'none'; }, 2600);
+  }
+  function setOffline(on) { $('off').style.display = on ? 'block' : 'none'; }
+  document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  function api(path, body) {
+    return fetch(path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { 'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    }).then(function (r) {
+      return r.json().then(function (j) { return { ok: r.ok, code: r.status, j: j }; });
+    });
+  }
+
+  function fatal(msg) {
+    clearInterval(tmr);
+    $('app').innerHTML = '<div class="center"><div class="big" style="background:#dc2626">!</div><h2>' + esc(msg) + '</h2></div>';
+  }
+
+  // ------------------------------------------------------------ memuat state
+  function load() {
+    return api('/api/exam/state').then(function (r) {
+      if (r.code === 401) return fatal('Sesi berakhir. Tutup aplikasi lalu login ulang.');
+      if (!r.ok) return fatal(r.j.error || 'Gagal memuat ujian');
+      setOffline(false);
+      apply(r.j);
+    }).catch(function () { setOffline(true); setTimeout(load, 3000); });
+  }
+
+  function apply(st) {
+    S = st;
+    if (st.finished) {
+      view = 'done';
+      try { if (window.ExamApp && window.ExamApp.finished) window.ExamApp.finished(); } catch (e) {}
+    } else if (st.cur) {
+      if (view !== 'q' || curSubId !== st.cur.id) { qi = 0; }
+      view = 'q';
+      curSubId = st.cur.id;
+      if (qi >= st.cur.questions.length) qi = 0;
+      ans = {};
+      Object.keys(st.cur.answers).forEach(function (k) { ans[k] = st.cur.answers[k]; });
+      Object.keys(pending).forEach(function (k) { if (pending[k] === null) delete ans[k]; else ans[k] = pending[k]; });
+      deadline = st.cur.remainingSec == null ? 0 : Date.now() + st.cur.remainingSec * 1000;
+    } else {
+      view = 'home'; curSubId = ''; deadline = 0;
+    }
+    render();
+    startTimer();
+  }
+
+  // ------------------------------------------------------------------ timer
+  function fmt(s) {
+    var m = Math.floor(s / 60), x = s % 60;
+    return (m < 10 ? '0' : '') + m + ':' + (x < 10 ? '0' : '') + x;
+  }
+  function startTimer() {
+    clearInterval(tmr);
+    if (view !== 'q' || !deadline) return;
+    tmr = setInterval(tick, 500); tick();
+  }
+  function tick() {
+    var left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    var el = $('tm');
+    if (el) { el.textContent = fmt(left); el.className = 'tm' + (left <= 60 ? ' low' : ''); }
+    if (left <= 0 && deadline) {
+      clearInterval(tmr); deadline = 0;
+      toast('Waktu subtes habis'); closeModal();
+      setTimeout(load, 700);
+    }
+  }
+
+  // ----------------------------------------------------------------- render
+  function render() {
+    closeModal();
+    if (view === 'home') return renderHome();
+    if (view === 'q') return renderQuestion();
+    if (view === 'done') return renderDone();
+  }
+
+  function renderHome() {
+    var nextIdx = -1;
+    S.subtests.forEach(function (s, i) { if (nextIdx < 0 && s.status !== 'selesai') nextIdx = i; });
+    var cards = S.subtests.map(function (s, i) {
+      var isNext = i === nextIdx && s.status === 'belum';
+      var dur = s.durationMin > 0 ? s.durationMin + ' menit' : 'tanpa batas waktu';
+      var chip = s.status === 'selesai' ? '<span class="chip selesai">Selesai</span>'
+        : (s.status === 'jalan' ? '<span class="chip jalan">Berjalan</span>' : '<span class="chip">Belum</span>');
+      return '<div class="card sub ' + (isNext ? 'next ' : '') + s.status + '">' +
+        '<div class="info"><h3>' + esc(s.name) + '</h3><p>' + s.count + ' soal &middot; ' + dur + '</p><div style="margin-top:6px">' + chip + '</div></div>' +
+        (isNext ? '<button class="btn" data-begin="' + esc(s.id) + '">Mulai</button>' : '') + '</div>';
+    }).join('');
+    $('app').innerHTML =
+      '<div class="top"><small>Selamat mengerjakan</small><h1>' + esc(S.exam.name) + '</h1></div>' +
+      '<div class="body"><div class="card"><b>Petunjuk</b><p style="margin:6px 0 0;color:#6b7280">Kerjakan subtes secara berurutan. ' +
+      'Waktu mulai berjalan saat kamu menekan Mulai. Subtes yang sudah selesai tidak bisa dibuka lagi. Jawaban tersimpan otomatis.</p></div>' + cards + '</div>';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-begin]'), function (b) {
+      b.onclick = function () { confirmBegin(b.getAttribute('data-begin')); };
+    });
+  }
+
+  function confirmBegin(id) {
+    var s = S.subtests.filter(function (x) { return x.id === id; })[0];
+    var dur = s.durationMin > 0 ? 'Waktu ' + s.durationMin + ' menit langsung berjalan.' : 'Subtes ini tanpa batas waktu.';
+    openModal('<h2>Mulai ' + esc(s.name) + '?</h2><p>' + dur + '</p>' +
+      '<div class="row"><button class="btn ghost" id="mNo">Batal</button><button class="btn green" id="mYes">Mulai</button></div>');
+    $('mNo').onclick = closeModal;
+    $('mYes').onclick = function () {
+      $('mYes').disabled = true;
+      api('/api/exam/begin', { id: id }).then(function (r) {
+        if (!r.ok) { toast(r.j.error || 'Gagal memulai'); closeModal(); return; }
+        apply(r.j);
+      }).catch(function () { setOffline(true); toast('Tidak ada koneksi'); closeModal(); });
+    };
+  }
+
+  function answeredCount() {
+    return S.cur.questions.filter(function (q) { return ans[q.id] !== undefined && ans[q.id] !== ''; }).length;
+  }
+
+  function renderQuestion() {
+    var c = S.cur, q = c.questions[qi], total = c.questions.length, done = answeredCount();
+    var body = '<div class="qno">Soal ' + q.no + ' dari ' + total + '</div><div class="qtext">' + esc(q.text) + '</div>';
+    if (q.image) body += '<img class="qimg" alt="" src="' + esc(q.image) + '">';
+    if (q.type === 'pg') {
+      body += '<div class="opts">' + q.options.map(function (o, idx) {
+        return '<button class="opt' + (ans[q.id] === o.i ? ' on' : '') + '" data-pick="' + o.i + '"><span class="L">' +
+          String.fromCharCode(65 + idx) + '</span><span>' + esc(o.t) + '</span></button>';
+      }).join('') + '</div>';
+    } else {
+      body += '<input class="isi" id="isi" type="text" autocomplete="off" autocapitalize="none" placeholder="Ketik jawabanmu" value="' + esc(ans[q.id] || '') + '">';
+    }
+    $('app').innerHTML =
+      '<div class="qtop"><div class="qrow"><b>' + esc(c.name) + '</b><span class="tm" id="tm">' + (deadline ? '--:--' : 'Bebas') + '</span></div>' +
+      '<div class="bar"><i style="width:' + Math.round(done / total * 100) + '%"></i></div></div>' +
+      '<div class="body"><div class="card">' + body + '</div></div>' +
+      '<div class="nav"><button class="btn ghost" id="prev"' + (qi === 0 ? ' disabled' : '') + '>Sebelumnya</button>' +
+      '<button class="btn ghost" id="list">' + done + '/' + total + '</button>' +
+      (qi < total - 1 ? '<button class="btn" id="next">Berikutnya</button>' : '<button class="btn green" id="fin">Selesai</button>') + '</div>';
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-pick]'), function (b) {
+      b.onclick = function () {
+        var v = Number(b.getAttribute('data-pick'));
+        setAnswer(q.id, ans[q.id] === v ? null : v);
+        renderQuestion(); tick();
+      };
+    });
+    var isi = $('isi');
+    if (isi) {
+      isi.oninput = function () {
+        var v = isi.value; ans[q.id] = v; if (v === '') delete ans[q.id];
+        clearTimeout(debounce[q.id]);
+        debounce[q.id] = setTimeout(function () { setAnswer(q.id, v === '' ? null : v, true); }, 500);
+      };
+      isi.onblur = function () { clearTimeout(debounce[q.id]); setAnswer(q.id, isi.value === '' ? null : isi.value, true); };
+    }
+    $('prev').onclick = function () { qi--; renderQuestion(); tick(); window.scrollTo(0, 0); };
+    $('list').onclick = openList;
+    if ($('next')) $('next').onclick = function () { qi++; renderQuestion(); tick(); window.scrollTo(0, 0); };
+    if ($('fin')) $('fin').onclick = confirmFinish;
+    tick();
+  }
+
+  function openList() {
+    var c = S.cur;
+    var cells = c.questions.map(function (q, i) {
+      var a = ans[q.id] !== undefined && ans[q.id] !== '';
+      return '<button class="cell' + (a ? ' ans' : '') + (i === qi ? ' cur' : '') + '" data-go="' + i + '">' + q.no + '</button>';
+    }).join('');
+    openModal('<h2>Daftar soal</h2><div class="grid">' + cells + '</div>' +
+      '<div class="legend"><span><i style="background:#16a34a"></i>Dijawab</span><span><i style="background:#e5e7eb"></i>Belum</span></div>' +
+      '<div class="row"><button class="btn ghost" id="mClose">Tutup</button><button class="btn green" id="mFin">Selesai subtes</button></div>');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-go]'), function (b) {
+      b.onclick = function () { qi = Number(b.getAttribute('data-go')); closeModal(); renderQuestion(); window.scrollTo(0, 0); };
+    });
+    $('mClose').onclick = closeModal;
+    $('mFin').onclick = confirmFinish;
+  }
+
+  function confirmFinish() {
+    var c = S.cur, left = c.questions.length - answeredCount();
+    openModal('<h2>Selesaikan ' + esc(c.name) + '?</h2><p>' +
+      (left > 0 ? 'Masih ada <b>' + left + ' soal</b> yang belum dijawab. ' : 'Semua soal sudah dijawab. ') +
+      'Setelah selesai, subtes ini tidak bisa dibuka lagi.</p>' +
+      '<div class="row"><button class="btn ghost" id="mNo">Kembali</button><button class="btn red" id="mYes">Selesaikan</button></div>');
+    $('mNo').onclick = closeModal;
+    $('mYes').onclick = function () {
+      $('mYes').disabled = true;
+      flushPending().then(function () { return api('/api/exam/finish-subtest', {}); }).then(function (r) {
+        if (!r.ok) { toast(r.j.error || 'Gagal menyelesaikan'); closeModal(); return; }
+        apply(r.j);
+      }).catch(function () { setOffline(true); toast('Tidak ada koneksi, coba lagi'); closeModal(); });
+    };
+  }
+
+  function renderDone() {
+    var r = S.result;
+    $('app').innerHTML = '<div class="center"><div class="big">&#10003;</div><h1>Ujian selesai</h1>' +
+      '<p style="color:#6b7280">Terima kasih, jawabanmu sudah tersimpan.</p>' +
+      (r ? '<p style="margin:18px 0 0;color:#6b7280">Nilaimu</p><div class="score">' + esc(r.score) + '</div><p style="color:#6b7280">' + r.correct + ' benar dari ' + r.count + ' soal</p>' : '') +
+      '<p style="margin-top:28px"><button class="btn" id="close">Tutup</button></p></div>';
+    $('close').onclick = function () {
+      try { if (window.ExamApp && window.ExamApp.close) { window.ExamApp.close(); return; } } catch (e) {}
+      toast('Kamu boleh menutup aplikasi.');
+    };
+  }
+
+  // ---------------------------------------------------------------- jawaban
+  function setAnswer(qid, val, skipLocal) {
+    if (!skipLocal) { if (val === null) delete ans[qid]; else ans[qid] = val; }
+    pending[qid] = val;
+    return sendAnswer(qid);
+  }
+  function sendAnswer(qid) {
+    var val = pending[qid];
+    return api('/api/exam/answer', { qid: qid, value: val }).then(function (r) {
+      if (r.ok) {
+        if (pending[qid] === val) delete pending[qid];
+        setOffline(false);
+        if (r.j.remainingSec != null && deadline) deadline = Date.now() + r.j.remainingSec * 1000;
+      } else if (r.j && r.j.expired) {
+        delete pending[qid]; load();
+      } else if (r.code === 401) {
+        fatal('Sesi berakhir. Tutup aplikasi lalu login ulang.');
+      } else { delete pending[qid]; }
+    }).catch(function () { setOffline(true); });
+  }
+  function flushPending() {
+    var ids = Object.keys(pending);
+    return Promise.all(ids.map(sendAnswer));
+  }
+  setInterval(function () { if (Object.keys(pending).length) flushPending(); }, 4000);
+
+  // ------------------------------------------------------------------ modal
+  function openModal(html) {
+    var m = $('modal'); m.innerHTML = '<div class="sheet">' + html + '</div>'; m.className = 'on';
+  }
+  function closeModal() { var m = $('modal'); m.className = ''; m.innerHTML = ''; }
+  $('modal').onclick = function (e) { if (e.target === $('modal')) closeModal(); };
+
+  if (!TOKEN) fatal('Buka halaman ini lewat aplikasi Exam Browser.');
+  else load();
+})();
+</script>
+</body>
+</html>

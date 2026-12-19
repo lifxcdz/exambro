@@ -1,0 +1,928 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard Admin Ujian</title>
+<style>
+  :root {
+    --bg: #f3f4fb; --card: #fff; --text: #1e1b4b; --muted: #667085; --line: #e0e3f0;
+    --accent: #4f46e5; --accent2: #7c3aed; --ok: #15803d; --warn: #b45309; --bad: #c0281d; --soft: #eef0ff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #11131c; --card: #1a1d2b; --text: #e8eaf6; --muted: #9aa3b8; --line: #2a2f45; --accent: #8b85ff; --accent2: #a78bfa; --ok: #4cc27a; --warn: #f0a63c; --bad: #ff6b60; --soft: #232743; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #fff; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; }
+  nav { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; }
+  nav button { background: rgba(255,255,255,.14); border: 0; padding: 7px 12px; border-radius: 8px; color: #fff; cursor: pointer; font: inherit; }
+  nav button.on { background: #fff; color: #4f46e5; font-weight: 600; }
+  main { padding: 16px; max-width: 1300px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .stats { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; min-width: 130px; }
+  .stat b { display: block; font-size: 24px; }
+  .stat span { color: var(--muted); font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  .scroll { overflow-x: auto; }
+  input, textarea, select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+  input[type=checkbox], input[type=radio] { width: auto; }
+  textarea { min-height: 110px; font-family: ui-monospace, monospace; }
+  label { display: block; font-weight: 600; margin: 12px 0 4px; }
+  label.inline { display: flex; align-items: center; gap: 8px; font-weight: 500; margin: 8px 0; }
+  .hint { color: var(--muted); font-size: 12px; font-weight: 400; }
+  button.btn { background: var(--accent); color: #fff; border: 0; padding: 8px 14px; border-radius: 8px; cursor: pointer; font: inherit; }
+  button.btn.ghost { background: none; color: var(--accent); border: 1px solid var(--line); }
+  button.btn.danger { background: var(--bad); color: #fff; border: 0; }
+  button.btn.sm { padding: 4px 9px; font-size: 12px; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; border: 1px solid currentColor; white-space: nowrap; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); } .muted { color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+  @media (max-width: 800px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
+  .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+  .photos figure { margin: 0; }
+  .photos img { width: 100%; border-radius: 8px; background: var(--line); aspect-ratio: 4/3; object-fit: cover; }
+  .photos figcaption { font-size: 11px; color: var(--muted); }
+  #modal { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; align-items: flex-start; justify-content: center; overflow: auto; padding: 16px; z-index: 5; }
+  #modal .box { background: var(--card); border-radius: 14px; max-width: 920px; width: 100%; padding: 18px; }
+  #loginBox { max-width: 360px; margin: 12vh auto; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; display: none; z-index: 9; max-width: 90%; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  td.row { display: table-cell; white-space: nowrap; }
+  td.row button { margin-right: 4px; }
+  .chip { cursor: pointer; background: var(--soft); color: var(--accent); border: 0; padding: 4px 10px; border-radius: 99px; font: inherit; font-size: 12px; }
+  h3 { margin: 0 0 8px; font-size: 16px; }
+  code { background: var(--soft); padding: 1px 5px; border-radius: 4px; }
+  pre.fmt { background: var(--soft); padding: 10px 12px; border-radius: 8px; overflow-x: auto; margin: 8px 0; font-size: 12px; }
+  #qrWrap { text-align: center; }
+  #qrCanvas { background: #fff; border-radius: 12px; border: 1px solid var(--line); max-width: 100%; }
+</style>
+</head>
+<body>
+
+<div id="loginBox" class="card">
+  <h1 style="font-size:18px;margin-top:0">Dashboard Admin Ujian</h1>
+  <label for="key">Kata sandi admin</label>
+  <input id="key" type="password" autocomplete="current-password">
+  <p id="loginErr" class="bad"></p>
+  <button class="btn" id="loginBtn">Masuk</button>
+</div>
+
+<div id="app" style="display:none">
+  <header>
+    <h1>Dashboard Ujian</h1>
+    <nav id="tabs">
+      <button data-t="peserta" class="on">Peserta</button>
+      <button data-t="room">Room</button>
+      <button data-t="soal">Soal</button>
+      <button data-t="hasil">Hasil</button>
+      <button data-t="log">Log pelanggaran</button>
+      <button data-t="qr">QR</button>
+      <button data-t="tambah">Tambah peserta</button>
+      <button data-t="setelan">Pengaturan</button>
+    </nav>
+    <button class="btn ghost sm" style="color:#fff;border-color:rgba(255,255,255,.5)" id="logout">Keluar</button>
+  </header>
+
+  <main>
+    <!-- ================= PESERTA ================= -->
+    <section id="t-peserta">
+      <div class="stats" id="stats"></div>
+      <div class="card scroll">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px">
+          <b>Peserta</b>
+          <button class="btn ghost sm" id="exportNilai">Unduh semua nilai (CSV)</button>
+        </div>
+        <table>
+          <thead><tr>
+            <th>ID</th><th>Nama</th><th>Instansi</th><th>Kelas</th><th>Room</th><th>Status</th><th>Progres</th>
+            <th>Nilai</th><th>Baterai</th><th>Jaringan</th><th>Kamera</th><th>Pelanggaran</th><th>Terakhir aktif</th><th></th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p id="emptyP" class="muted" style="display:none">Belum ada peserta. Tambahkan di tab "Tambah peserta".</p>
+      </div>
+    </section>
+
+    <!-- ================= ROOM ================= -->
+    <section id="t-room" style="display:none">
+      <div class="card scroll">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px">
+          <b>Room ujian</b>
+          <button class="btn sm" id="newRoomBtn">+ Room baru</button>
+        </div>
+        <p class="hint">Satu room = satu ujian dengan soal sendiri. Isi soal di tab Soal, bagikan token (atau QR) ke murid, lalu tekan Buka. Saat Tutup ditekan, murid yang belum selesai otomatis dinilai.</p>
+        <table>
+          <thead><tr><th>Nama</th><th>Token</th><th>Status</th><th>Soal</th><th>Peserta</th><th>Mulai</th><th>Selesai</th><th>Rata-rata</th><th></th></tr></thead>
+          <tbody id="roomRows"></tbody>
+        </table>
+        <p id="roomEmpty" class="muted" style="display:none">Belum ada room. Tekan "Room baru".</p>
+      </div>
+      <div class="card" id="roomForm" style="display:none;max-width:760px">
+        <h3 id="rfTitle">Room baru</h3>
+        <input type="hidden" id="rfId">
+        <label for="rfName">Nama room</label>
+        <input id="rfName" placeholder="Contoh: Matematika Kelas 9 - PTS">
+        <div class="grid2">
+          <div><label for="rfToken">Token <span class="hint">(kosong = dibuat otomatis)</span></label><input id="rfToken" maxlength="40"></div>
+          <div><label for="rfDur">Durasi (menit) <span class="hint">(0 = bebas; dipakai bila tanpa subtes)</span></label><input id="rfDur" type="number" min="0" max="600" value="0"></div>
+        </div>
+        <label class="inline"><input type="checkbox" id="rfShufQ"> Acak urutan soal tiap murid</label>
+        <label class="inline"><input type="checkbox" id="rfShufO"> Acak urutan pilihan jawaban</label>
+        <label class="inline"><input type="checkbox" id="rfShow" checked> Tampilkan nilai ke murid setelah selesai</label>
+        <label>Dibagikan ke</label>
+        <label class="inline"><input type="radio" name="rfWho" value="all" checked> Semua murid</label>
+        <label class="inline"><input type="radio" name="rfWho" value="pick"> Murid tertentu saja</label>
+        <div id="rfPickWrap" style="display:none">
+          <input id="rfFilter" placeholder="Cari nama atau ID" style="margin-bottom:6px">
+          <div class="row" style="margin-bottom:6px"><button class="chip" id="rfAll">Pilih semua yang tampil</button><button class="chip" id="rfNone">Kosongkan</button><span class="hint" id="rfCount"></span></div>
+          <div class="scroll" style="max-height:240px;border:1px solid var(--line);border-radius:8px;padding:6px" id="rfList"></div>
+        </div>
+        <p class="row"><button class="btn" id="rfSave">Simpan room</button><button class="btn ghost" id="rfCancel">Batal</button></p>
+      </div>
+    </section>
+
+    <!-- ================= HASIL ================= -->
+    <section id="t-hasil" style="display:none">
+      <div class="card">
+        <div class="row">
+          <label for="hRoom" style="margin:0">Room</label>
+          <select id="hRoom" style="max-width:340px"></select>
+          <button class="btn ghost sm" id="hReload">Muat ulang</button>
+          <button class="btn ghost sm" id="hCsv">Unduh hasil (CSV)</button>
+          <button class="btn ghost sm" id="hRegrade">Hitung ulang nilai</button>
+        </div>
+        <p class="hint">Hitung ulang dipakai setelah kunci jawaban diperbaiki di tab Soal. Nilai murid yang sudah selesai ikut diperbarui.</p>
+      </div>
+      <div class="stats" id="hStats"></div>
+      <div class="grid2">
+        <div class="card"><h3>Sebaran nilai</h3><div id="hDist"></div></div>
+        <div class="card"><h3>Rekap per murid</h3><p class="hint">Benar, salah, dan kosong dihitung per soal.</p><div class="scroll" style="max-height:340px"><table>
+          <thead><tr><th>Nama</th><th>Status</th><th>Benar</th><th>Salah</th><th>Kosong</th><th>Nilai</th><th>Menit</th><th>Langgar</th><th></th></tr></thead>
+          <tbody id="hRows"></tbody></table></div></div>
+      </div>
+      <div class="card"><h3>Analisis soal</h3>
+        <p class="hint">Persen benar dihitung dari murid yang sudah selesai. Soal dengan persen benar rendah mungkin sulit atau kuncinya salah.</p>
+        <div class="scroll"><table>
+          <thead><tr><th>No</th><th>Subtes</th><th>Soal</th><th>Kunci</th><th>Benar</th><th>Salah</th><th>Kosong</th><th>% benar</th><th>Sebaran pilihan</th></tr></thead>
+          <tbody id="hItems"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- ================= SOAL ================= -->
+    <section id="t-soal" style="display:none">
+      <div class="card">
+        <div class="row"><label for="soalRoom" style="margin:0">Soal untuk room</label><select id="soalRoom" style="max-width:340px"></select></div>
+        <p class="hint" id="soalNoRoom" style="display:none">Buat room dulu di tab Room.</p>
+      </div>
+      <div id="soalBody">
+      <div class="card">
+        <h3>Subtes</h3>
+        <p class="hint" id="subHint"></p>
+        <div class="scroll"><table>
+          <thead><tr><th>Urutan</th><th>Nama subtes</th><th>Durasi (menit)</th><th>Soal</th><th></th></tr></thead>
+          <tbody id="subRows"></tbody>
+        </table></div>
+        <div class="row" style="margin-top:12px">
+          <input id="newSubName" placeholder="Nama subtes baru" style="max-width:240px">
+          <input id="newSubMin" type="number" min="0" max="600" placeholder="Menit (0 = bebas)" style="max-width:170px">
+          <button class="btn" id="addSub">Tambah subtes</button>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <h3 id="qFormTitle">Tambah soal</h3>
+          <input type="hidden" id="qId">
+          <div id="qSubWrap"><label for="qSub">Subtes</label><select id="qSub"></select></div>
+          <label for="qType">Jenis soal</label>
+          <select id="qType"><option value="pg">Pilihan ganda</option><option value="isian">Isian singkat</option></select>
+          <label for="qText">Teks soal</label>
+          <textarea id="qText" style="font-family:inherit"></textarea>
+          <label for="qImage">Link gambar <span class="hint">(opsional, https://...)</span></label>
+          <input id="qImage" type="url">
+          <div id="qOptsWrap"><label for="qOpts">Pilihan <span class="hint">(satu per baris, maksimal 6)</span></label>
+          <textarea id="qOpts" style="min-height:90px"></textarea></div>
+          <label for="qKey" id="qKeyLabel">Kunci jawaban <span class="hint">(huruf, misalnya B)</span></label>
+          <input id="qKey">
+          <label for="qPts">Poin</label>
+          <input id="qPts" type="number" min="0" max="100" step="0.5" value="1">
+          <p class="row"><button class="btn" id="qSave">Simpan soal</button><button class="btn ghost" id="qCancel" style="display:none">Batal edit</button></p>
+          <p class="hint">Mengubah soal saat ujian berlangsung memengaruhi murid yang sedang mengerjakan. Kalau kunci diperbaiki setelah ada yang selesai, pakai "Hitung ulang nilai" di tab Hasil.</p>
+        </div>
+
+        <div class="card">
+          <h3>Impor dari teks</h3>
+          <p class="hint">Tempel banyak soal sekaligus. Cocok untuk mengetik di catatan HP lalu menyalinnya ke sini.</p>
+<pre class="fmt"># Matematika | 30
+Berapa 2 + 2?
+A. 3
+B. 4
+C. 5
+Kunci: B
+Poin: 2
+
+Ibu kota Indonesia?
+Kunci: Jakarta | DKI Jakarta
+
+# Bahasa Indonesia | 0
+Antonim kata "besar"?
+A. kecil
+B. luas
+Kunci: A</pre>
+          <p class="hint"><code># Nama | menit</code> membuat subtes. Soal tanpa pilihan A, B, C dianggap isian. Pisahkan jawaban isian yang boleh dengan <code>|</code>. Pisahkan soal dengan baris kosong.</p>
+          <textarea id="impText" style="min-height:170px"></textarea>
+          <label class="inline"><input type="radio" name="impMode" value="append" checked> Tambahkan ke soal yang ada</label>
+          <label class="inline"><input type="radio" name="impMode" value="replace"> Ganti semua soal dan subtes</label>
+          <p><button class="btn" id="impBtn">Impor soal</button></p>
+          <div id="impResult"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 id="qListTitle">Daftar soal</h3>
+        <div class="scroll"><table>
+          <thead><tr><th>No</th><th>Subtes</th><th>Soal</th><th>Jenis</th><th>Kunci</th><th>Poin</th><th></th></tr></thead>
+          <tbody id="qRows"></tbody>
+        </table></div>
+        <p id="qEmpty" class="muted" style="display:none">Belum ada soal.</p>
+      </div>
+      </div>
+    </section>
+
+    <!-- ================= LOG ================= -->
+    <section id="t-log" style="display:none">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px">
+          <b>150 kejadian terakhir</b>
+          <button class="btn ghost sm" id="exportBtn">Unduh semua (CSV)</button>
+        </div>
+        <div class="scroll"><table>
+          <thead><tr><th>Waktu</th><th>ID</th><th>Nama</th><th>Room</th><th>Jenis</th><th>Keterangan</th></tr></thead>
+          <tbody id="logRows"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- ================= QR ================= -->
+    <section id="t-qr" style="display:none">
+      <div class="card" style="max-width:560px">
+        <h3>QR untuk menghubungkan aplikasi</h3>
+        <p class="hint">Peserta menekan "Scan QR" di layar login, lalu alamat server (dan token room kalau dicentang) terisi otomatis. Tampilkan QR ini di layar dan minta peserta memindainya.</p>
+        <label for="qrRoom">Room</label>
+        <select id="qrRoom"></select>
+        <label for="qrServer">Alamat server</label>
+        <input id="qrServer" placeholder="http://192.168.1.5:3000">
+        <p class="row" id="ipChips"></p>
+        <p id="qrWarn" class="warn" style="display:none">Alamat localhost tidak bisa dipakai HP lain. Pilih IP di atas atau ketik IP Wi-Fi HP server ini.</p>
+        <label class="inline"><input type="checkbox" id="qrToken" checked> Sertakan token room di QR (siapa pun yang memindai bisa langsung masuk room ini)</label>
+        <p><button class="btn" id="qrBtn">Buat QR</button></p>
+        <div id="qrWrap"><canvas id="qrCanvas" width="10" height="10" style="display:none"></canvas><p id="qrText" class="hint" style="overflow-wrap:anywhere"></p></div>
+      </div>
+    </section>
+
+    <!-- ================= TAMBAH ================= -->
+    <section id="t-tambah" style="display:none">
+      <div class="card">
+        <b>Tambah atau ubah peserta</b>
+        <p class="hint">Satu peserta per baris: <code>id,nama,instansi,kelas,kata_sandi</code>. Kata sandi boleh dikosongkan untuk peserta baru (dibuat otomatis 6 digit). Untuk peserta yang sudah ada, kosongkan kata sandi agar tidak berubah.</p>
+        <textarea id="bulk" placeholder="1001,Budi Santoso,SMAN 1,Ruang A,
+1002,Siti Aminah,SMAN 1,Ruang A,pass1234"></textarea>
+        <p><button class="btn" id="saveParts">Simpan peserta</button></p>
+        <div id="partResult"></div>
+      </div>
+    </section>
+
+    <!-- ================= PENGATURAN ================= -->
+    <section id="t-setelan" style="display:none">
+      <div class="card" style="max-width:680px">
+        <b>Pengaturan umum</b>
+        <p class="hint">Token, durasi, acak soal, dan tampilan nilai diatur per room di tab Room.</p>
+        <label for="cProctor">Kata sandi pengawas <span class="hint" id="proctorHint"></span></label>
+        <input id="cProctor" type="password" autocomplete="new-password" placeholder="kosongkan jika tidak diubah">
+
+        <label for="cInterval">Interval foto proctoring (detik) <span class="hint">0 = mati, selain itu 10 sampai 3600</span></label>
+        <input id="cInterval" type="number" min="0" max="3600">
+        <p><button class="btn" id="saveCfg">Simpan pengaturan</button></p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="modal"><div class="box" id="modalBox"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var key = '';
+  try { key = sessionStorage.getItem('adminKey') || ''; } catch (e) {}
+  var state = null, tab = 'peserta', timer = null, cfgLoaded = false, qdata = null, qRoom = '';
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.style.display = 'block';
+    clearTimeout(toast.h); toast.h = setTimeout(function () { t.style.display = 'none'; }, 2800);
+  }
+  function fmtTime(ms) { return ms ? new Date(ms).toLocaleString('id-ID') : '-'; }
+  function ago(ms) {
+    if (!ms) return '-';
+    var s = Math.round((Date.now() - ms) / 1000);
+    if (s < 60) return s + ' dtk lalu';
+    if (s < 3600) return Math.round(s / 60) + ' mnt lalu';
+    return fmtTime(ms);
+  }
+
+  function api(path, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({ 'x-admin-key': key, 'Content-Type': 'application/json' }, opts.headers || {});
+    return fetch(path, opts).then(function (r) {
+      if (r.status === 401) { doLogout(); throw new Error('Sesi admin habis, login lagi'); }
+      return r;
+    });
+  }
+  function apiJson(path, opts) {
+    return api(path, opts).then(function (r) {
+      return r.json().then(function (j) { if (!r.ok) { var e = new Error(j.error || 'Gagal'); e.data = j; throw e; } return j; });
+    });
+  }
+  function post(path, body) { return apiJson(path, { method: 'POST', body: JSON.stringify(body) }); }
+
+  // ---------------------------------------------------------------- login
+  function doLogin(k) {
+    key = k;
+    return apiJson('/admin/api/state').then(function (s) {
+      try { sessionStorage.setItem('adminKey', key); } catch (e) {}
+      $('loginBox').style.display = 'none';
+      $('app').style.display = 'block';
+      applyState(s);
+      startTimer();
+    });
+  }
+  function doLogout() {
+    key = ''; try { sessionStorage.removeItem('adminKey'); } catch (e) {}
+    clearInterval(timer); cfgLoaded = false;
+    $('app').style.display = 'none'; $('loginBox').style.display = 'block';
+  }
+  $('loginBtn').onclick = function () {
+    $('loginErr').textContent = '';
+    doLogin($('key').value).catch(function (e) { $('loginErr').textContent = e.message; });
+  };
+  $('key').onkeydown = function (e) { if (e.key === 'Enter') $('loginBtn').click(); };
+  $('logout').onclick = doLogout;
+
+  // ----------------------------------------------------------------- tabs
+  var TABS = ['peserta', 'room', 'soal', 'hasil', 'log', 'qr', 'tambah', 'setelan'];
+  function showTab(t) {
+    tab = t;
+    Array.prototype.forEach.call($('tabs').children, function (b) { b.className = b.getAttribute('data-t') === t ? 'on' : ''; });
+    TABS.forEach(function (n) { $('t-' + n).style.display = n === t ? 'block' : 'none'; });
+    if (t === 'room') renderRooms();
+    if (t === 'soal') loadQuestions();
+    if (t === 'hasil') loadResults();
+    if (t === 'qr') initQr();
+  }
+  $('tabs').onclick = function (e) {
+    var t = e.target.getAttribute && e.target.getAttribute('data-t');
+    if (t) showTab(t);
+  };
+
+  // ---------------------------------------------------------------- state
+  function refresh() { return apiJson('/admin/api/state').then(applyState).catch(function () {}); }
+  function startTimer() { clearInterval(timer); timer = setInterval(refresh, 5000); }
+
+  function stageInfo(p) {
+    if (p.progress && p.progress.finished) return ['Selesai', 'ok'];
+    if (!p.hasSession) return p.stage === 'exit' ? ['Keluar (belum selesai)', 'warn'] : ['Belum login', 'muted'];
+    if (!p.online) return ['Terputus', 'bad'];
+    return p.stage === 'exam' ? ['Mengerjakan', 'ok'] : ['Siap (belum mulai)', 'warn'];
+  }
+  function progText(p) {
+    if (!p.progress) return '-';
+    var pr = p.progress;
+    return (pr.cur ? esc(pr.cur) + ': ' : '') + pr.done + '/' + pr.total + ' subtes, ' + pr.answered + ' dijawab';
+  }
+
+  function applyState(s) {
+    state = s;
+    var parts = s.participants.slice().sort(function (a, b) { return String(a.id).localeCompare(String(b.id), 'id', { numeric: true }); });
+    var online = parts.filter(function (p) { return p.online; }).length;
+    var exam = parts.filter(function (p) { return p.online && p.stage === 'exam'; }).length;
+    var viol = parts.reduce(function (n, p) { return n + (p.violations || 0); }, 0);
+    var lost = parts.filter(function (p) { return p.hasSession && !p.online && !(p.progress && p.progress.finished); }).length;
+    var finished = parts.filter(function (p) { return p.progress && p.progress.finished; }).length;
+    $('stats').innerHTML =
+      '<div class="stat"><b>' + parts.length + '</b><span>Peserta terdaftar</span></div>' +
+      '<div class="stat"><b>' + online + '</b><span>Online</span></div>' +
+      '<div class="stat"><b>' + exam + '</b><span>Sedang mengerjakan</span></div>' +
+      '<div class="stat"><b class="ok">' + finished + '</b><span>Selesai</span></div>' +
+      '<div class="stat"><b class="' + (lost ? 'bad' : '') + '">' + lost + '</b><span>Terputus</span></div>' +
+      '<div class="stat"><b class="' + (viol ? 'warn' : '') + '">' + viol + '</b><span>Total pelanggaran</span></div>';
+
+    $('emptyP').style.display = parts.length ? 'none' : 'block';
+    $('rows').innerHTML = parts.map(function (p) {
+      var st = stageInfo(p);
+      var live = p.online;
+      var netCls = p.network === 'Stabil' ? 'ok' : (p.network === 'Lemah' ? 'warn' : (p.network === 'Terputus' ? 'bad' : 'muted'));
+      var cam = !live ? '-' : (p.camera ? '<span class="ok">Aktif</span>' : '<span class="bad">Mati</span>');
+      var nilai = p.result ? '<b>' + esc(p.result.score) + '</b> <span class="muted">(' + p.result.correct + 'B ' + p.result.wrong + 'S ' + p.result.blank + 'K)</span>' : '-';
+      return '<tr>' +
+        '<td>' + esc(p.id) + '</td><td>' + esc(p.name) + '</td><td>' + esc(p.school) + '</td><td>' + esc(p.room) + '</td><td>' + esc(p.roomName || '-') + '</td>' +
+        '<td><span class="pill ' + st[1] + '">' + st[0] + '</span></td>' +
+        '<td class="muted">' + progText(p) + '</td>' +
+        '<td>' + nilai + '</td>' +
+        '<td class="' + (live && p.battery < 20 ? 'bad' : '') + '">' + (live ? p.battery + '%' : '-') + '</td>' +
+        '<td class="' + netCls + '">' + (live ? esc(p.network || '-') : '-') + '</td>' +
+        '<td>' + cam + '</td>' +
+        '<td class="' + (p.violations ? 'warn' : '') + '"><b>' + (p.violations || 0) + '</b></td>' +
+        '<td class="muted">' + ago(p.lastSeen) + '</td>' +
+        '<td class="row">' +
+          '<button class="btn ghost sm" data-act="detail" data-id="' + esc(p.id) + '">Detail</button>' +
+          '<button class="btn ghost sm" data-act="reset" data-id="' + esc(p.id) + '">Reset login</button>' +
+          '<button class="btn ghost sm bad" data-act="del" data-id="' + esc(p.id) + '">Hapus</button>' +
+        '</td></tr>';
+    }).join('');
+
+    $('logRows').innerHTML = s.events.map(function (e) {
+      var cls = e.type === 'violation' ? 'warn' : (/lost|salah|reset|ulang/.test(e.type) ? 'bad' : '');
+      return '<tr><td class="muted">' + fmtTime(e.t) + '</td><td>' + esc(e.id) + '</td><td>' + esc(e.name) +
+        '</td><td class="muted">' + esc(roomName(e.room)) + '</td><td class="' + cls + '">' + esc(e.type) + '</td><td>' + esc(e.detail) + '</td></tr>';
+    }).join('');
+
+    if (!cfgLoaded) {
+      cfgLoaded = true;
+      $('cInterval').value = s.config.photoIntervalSec;
+      $('proctorHint').textContent = s.config.hasProctorPassword ? '(sudah diatur)' : '(BELUM diatur, wajib diisi)';
+    }
+    syncRoomSelects();
+    if (tab === 'room') renderRooms();
+  }
+
+  // ------------------------------------------------------- aksi per peserta
+  $('rows').onclick = function (e) {
+    var act = e.target.getAttribute('data-act'), id = e.target.getAttribute('data-id');
+    if (!act) return;
+    if (act === 'detail') return openDetail(id);
+    if (act === 'reset') return doReset(id);
+    if (act === 'del') {
+      if (!confirm('Hapus peserta ' + id + ' beserta fotonya? Tidak bisa dibatalkan.')) return;
+      post('/admin/api/participant/delete', { id: id }).then(function () { toast('Peserta dihapus'); refresh(); }).catch(function (er) { toast(er.message); });
+    }
+  };
+  function doReset(id) {
+    if (!confirm('Reset login ' + id + '? Perangkat peserta akan dikeluarkan dan bisa login ulang. Jawaban tetap tersimpan.')) return;
+    post('/admin/api/reset', { id: id }).then(function () { toast('Login direset'); refresh(); }).catch(function (er) { toast(er.message); });
+  }
+
+  var blobUrls = [];
+  function closeModal() {
+    $('modal').style.display = 'none';
+    blobUrls.forEach(function (u) { URL.revokeObjectURL(u); }); blobUrls = [];
+  }
+  $('modal').onclick = function (e) { if (e.target === $('modal')) closeModal(); };
+
+  function openDetail(id, room) {
+    apiJson('/admin/api/detail?id=' + encodeURIComponent(id) + (room ? '&room=' + encodeURIComponent(room) : '')).then(function (d) {
+      var p = d.participant, st = stageInfo(p);
+      var score = d.result
+        ? ' · Nilai: <b>' + esc(d.result.score) + '</b> (benar ' + d.result.correct + ', salah ' + d.result.wrong + ', kosong ' + d.result.blank + ')' : '';
+      var switcher = d.attempts.length > 1 ? '<p class="row">Room: ' + d.attempts.map(function (a) {
+        return '<button class="chip" data-room="' + esc(a.room) + '">' + esc(a.name) + (a.result ? ' (' + a.result.score + ')' : '') + '</button>';
+      }).join('') + '</p>' : '';
+      var review = d.review.length
+        ? '<div class="scroll" style="max-height:300px;margin-top:8px"><table><thead><tr><th>No</th><th>Soal</th><th>Jawaban</th><th>Kunci</th><th></th></tr></thead><tbody>' +
+          d.review.map(function (r) {
+            return '<tr><td>' + r.no + '</td><td>' + esc(r.text) + '</td><td>' + (r.answer ? esc(r.answer) : '<span class="muted">kosong</span>') + '</td><td>' + esc(r.key) +
+              '</td><td class="' + (r.correct ? 'ok' : 'bad') + '">' + (r.correct ? 'Benar' : 'Salah') + '</td></tr>';
+          }).join('') + '</tbody></table></div>'
+        : '<p class="muted">Belum ada jawaban di room ini.</p>';
+      $('modalBox').innerHTML =
+        '<div class="row" style="justify-content:space-between"><h2 style="margin:0">' + esc(p.name) + ' <span class="muted">(' + esc(p.id) + ')</span></h2>' +
+        '<button class="btn ghost sm" id="closeM">Tutup</button></div>' +
+        '<p class="muted">' + esc(p.school) + ' · ' + esc(p.room) + ' · Room: ' + esc(d.room ? d.room.name : '-') + ' · <span class="' + st[1] + '">' + st[0] + '</span> · Pelanggaran: <b>' + (p.violations || 0) + '</b>' + score + '</p>' +
+        switcher + '<div class="row"><button class="btn ghost sm" id="mReset">Reset login</button><button class="btn danger sm" id="mRetake">Ulangi ujian (hapus jawaban)</button></div>' +
+        '<h3 style="margin-top:16px">Jawaban</h3>' + review +
+        '<div class="grid2" style="margin-top:16px"><div><b>Foto proctoring terbaru</b><div class="photos" id="photos" style="margin-top:8px"></div>' +
+        (d.photos.length ? '' : '<p class="muted">Belum ada foto.</p>') + '</div>' +
+        '<div><b>Kejadian</b><div class="scroll" style="max-height:360px;margin-top:8px"><table><tbody>' +
+        d.events.map(function (e) { return '<tr><td class="muted">' + fmtTime(e.t) + '</td><td>' + esc(e.type) + '</td><td>' + esc(e.detail) + '</td></tr>'; }).join('') +
+        '</tbody></table></div></div></div>';
+      $('modal').style.display = 'flex';
+      $('closeM').onclick = closeModal;
+      Array.prototype.forEach.call($('modalBox').querySelectorAll('[data-room]'), function (b) { b.onclick = function () { openDetail(id, b.getAttribute('data-room')); }; });
+      $('mReset').onclick = function () { closeModal(); doReset(id); };
+      $('mRetake').onclick = function () {
+        if (!confirm('Hapus semua jawaban dan nilai ' + id + ' di room ini, lalu izinkan mengulang dari awal?')) return;
+        post('/admin/api/reset-attempt', { id: id, room: d.room ? d.room.id : '' }).then(function () { toast('Ujian peserta direset'); closeModal(); refresh(); }).catch(function (er) { toast(er.message); });
+      };
+      d.photos.forEach(function (f) {
+        api('/admin/photo/' + encodeURIComponent(id) + '/' + f).then(function (r) { return r.blob(); }).then(function (b) {
+          var url = URL.createObjectURL(b); blobUrls.push(url);
+          var fig = document.createElement('figure');
+          var img = document.createElement('img'); img.src = url; img.alt = 'Foto ' + id;
+          var cap = document.createElement('figcaption'); cap.textContent = fmtTime(parseInt(f, 10));
+          fig.appendChild(img); fig.appendChild(cap); $('photos').appendChild(fig);
+        }).catch(function () {});
+      });
+    }).catch(function (er) { toast(er.message); });
+  }
+
+  // ============================================================ BANK SOAL
+  function loadQuestions() {
+    syncRoomSelects();
+    var has = !!qRoom;
+    $('soalBody').style.display = has ? 'block' : 'none';
+    $('soalNoRoom').style.display = has ? 'none' : 'block';
+    if (!has) return;
+    return apiJson('/admin/api/questions?room=' + encodeURIComponent(qRoom)).then(function (d) { qdata = d; renderQuestions(); }).catch(function (e) { toast(e.message); });
+  }
+  $('soalRoom').onchange = function () { qRoom = $('soalRoom').value; resetQForm(); loadQuestions(); };
+
+  function subName(id) {
+    var s = (qdata.subtests || []).filter(function (x) { return x.id === id; })[0];
+    return s ? s.name : '-';
+  }
+
+  function renderQuestions() {
+    var subs = qdata.subtests, qs = qdata.questions, implicit = qdata.implicit;
+    $('subHint').textContent = implicit
+      ? 'Belum ada subtes: semua soal menjadi satu ujian, durasinya diatur di tab Room. Tambahkan subtes kalau mau beberapa bagian dengan waktu sendiri-sendiri. Peserta mengerjakan subtes berurutan dari atas.'
+      : 'Peserta mengerjakan subtes berurutan dari atas ke bawah. Durasi 0 berarti tanpa batas waktu.';
+    $('subRows').innerHTML = subs.length ? subs.map(function (s, i) {
+      var n = qs.filter(function (q) { return q.sub === s.id; }).length;
+      return '<tr><td><button class="btn ghost sm" data-mv="up" data-id="' + s.id + '"' + (i === 0 ? ' disabled' : '') + '>&uarr;</button> ' +
+        '<button class="btn ghost sm" data-mv="down" data-id="' + s.id + '"' + (i === subs.length - 1 ? ' disabled' : '') + '>&darr;</button></td>' +
+        '<td><input data-sn="' + s.id + '" value="' + esc(s.name) + '"></td>' +
+        '<td><input data-sm="' + s.id + '" type="number" min="0" max="600" value="' + s.durationMin + '" style="max-width:100px"></td>' +
+        '<td>' + n + '</td>' +
+        '<td class="row"><button class="btn ghost sm" data-sv="' + s.id + '">Simpan</button><button class="btn ghost sm bad" data-sd="' + s.id + '">Hapus</button></td></tr>';
+    }).join('') : '<tr><td colspan="5" class="muted">Tidak ada subtes.</td></tr>';
+
+    var sel = $('qSub');
+    var keep = sel.value;
+    sel.innerHTML = subs.map(function (s) { return '<option value="' + s.id + '">' + esc(s.name) + '</option>'; }).join('');
+    if (keep) sel.value = keep;
+    $('qSubWrap').style.display = subs.length ? 'block' : 'none';
+
+    $('qListTitle').textContent = 'Daftar soal (' + qs.length + ')';
+    $('qEmpty').style.display = qs.length ? 'none' : 'block';
+    var order = {}; (subs.length ? subs : [{ id: '' }]).forEach(function (s, i) { order[s.id] = i; });
+    var sorted = qs.map(function (q, i) { return { q: q, i: i }; }).sort(function (a, b) {
+      return (order[a.q.sub] || 0) - (order[b.q.sub] || 0) || a.i - b.i;
+    });
+    $('qRows').innerHTML = sorted.map(function (x, n) {
+      var q = x.q;
+      var kunci = q.type === 'pg' ? String.fromCharCode(65 + q.answer) : (q.keys || []).join(' | ');
+      var txt = q.text.length > 110 ? q.text.slice(0, 110) + '...' : q.text;
+      return '<tr><td>' + (n + 1) + '</td><td>' + esc(subName(q.sub)) + '</td><td>' + esc(txt) + '</td><td>' + (q.type === 'pg' ? 'Pilihan ganda' : 'Isian') +
+        '</td><td>' + esc(kunci) + '</td><td>' + q.points + '</td>' +
+        '<td class="row"><button class="btn ghost sm" data-qe="' + q.id + '">Edit</button><button class="btn ghost sm bad" data-qd="' + q.id + '">Hapus</button></td></tr>';
+    }).join('');
+  }
+
+  $('subRows').onclick = function (e) {
+    var t = e.target, id;
+    if ((id = t.getAttribute('data-mv') && t.getAttribute('data-id'))) {
+      return post('/admin/api/subtest/move', { room: qRoom, id: id, dir: t.getAttribute('data-mv') }).then(loadQuestions).catch(function (er) { toast(er.message); });
+    }
+    if ((id = t.getAttribute('data-sv'))) {
+      var nm = document.querySelector('[data-sn="' + id + '"]').value, mn = document.querySelector('[data-sm="' + id + '"]').value;
+      return post('/admin/api/subtest', { room: qRoom, id: id, name: nm, durationMin: Number(mn) }).then(function () { toast('Subtes disimpan'); loadQuestions(); }).catch(function (er) { toast(er.message); });
+    }
+    if ((id = t.getAttribute('data-sd'))) {
+      if (!confirm('Hapus subtes ini beserta SEMUA soal di dalamnya?')) return;
+      post('/admin/api/subtest/delete', { room: qRoom, id: id }).then(function () { toast('Subtes dihapus'); loadQuestions(); }).catch(function (er) { toast(er.message); });
+    }
+  };
+  $('addSub').onclick = function () {
+    post('/admin/api/subtest', { room: qRoom, name: $('newSubName').value, durationMin: Number($('newSubMin').value) || 0 }).then(function () {
+      $('newSubName').value = ''; $('newSubMin').value = ''; toast('Subtes ditambahkan'); loadQuestions();
+    }).catch(function (er) { toast(er.message); });
+  };
+
+  function syncTypeUi() {
+    var pg = $('qType').value === 'pg';
+    $('qOptsWrap').style.display = pg ? 'block' : 'none';
+    $('qKeyLabel').innerHTML = pg ? 'Kunci jawaban <span class="hint">(huruf, misalnya B)</span>'
+      : 'Kunci jawaban <span class="hint">(boleh beberapa, pisahkan dengan |)</span>';
+  }
+  $('qType').onchange = syncTypeUi;
+
+  function resetQForm() {
+    $('qId').value = ''; $('qText').value = ''; $('qImage').value = ''; $('qOpts').value = ''; $('qKey').value = ''; $('qPts').value = 1;
+    $('qType').value = 'pg'; $('qFormTitle').textContent = 'Tambah soal'; $('qSave').textContent = 'Simpan soal';
+    $('qCancel').style.display = 'none'; syncTypeUi();
+  }
+  $('qCancel').onclick = resetQForm;
+
+  $('qRows').onclick = function (e) {
+    var t = e.target, id;
+    if ((id = t.getAttribute('data-qe'))) {
+      var q = qdata.questions.filter(function (x) { return x.id === id; })[0];
+      if (!q) return;
+      $('qId').value = q.id; $('qType').value = q.type; $('qText').value = q.text; $('qImage').value = q.image || '';
+      if (q.sub) $('qSub').value = q.sub;
+      $('qOpts').value = (q.options || []).join('\n');
+      $('qKey').value = q.type === 'pg' ? String.fromCharCode(65 + q.answer) : (q.keys || []).join(' | ');
+      $('qPts').value = q.points;
+      $('qFormTitle').textContent = 'Edit soal'; $('qSave').textContent = 'Simpan perubahan'; $('qCancel').style.display = '';
+      syncTypeUi(); $('qFormTitle').scrollIntoView({ behavior: 'smooth' });
+    } else if ((id = t.getAttribute('data-qd'))) {
+      if (!confirm('Hapus soal ini?')) return;
+      post('/admin/api/question/delete', { room: qRoom, id: id }).then(function () { toast('Soal dihapus'); loadQuestions(); }).catch(function (er) { toast(er.message); });
+    }
+  };
+
+  $('qSave').onclick = function () {
+    var pg = $('qType').value === 'pg';
+    var body = {
+      room: qRoom, id: $('qId').value || undefined, sub: $('qSub').value, type: $('qType').value, text: $('qText').value,
+      image: $('qImage').value, points: $('qPts').value
+    };
+    if (pg) { body.options = $('qOpts').value.split('\n'); body.answer = $('qKey').value; }
+    else { body.keys = $('qKey').value; }
+    post('/admin/api/question', body).then(function () { toast('Soal disimpan'); resetQForm(); loadQuestions(); }).catch(function (er) { toast(er.message); });
+  };
+
+  $('impBtn').onclick = function () {
+    var mode = document.querySelector('input[name=impMode]:checked').value;
+    if (mode === 'replace' && !confirm('Semua soal dan subtes di room ini akan diganti. Lanjutkan?')) return;
+    $('impResult').innerHTML = '';
+    post('/admin/api/questions/import', { room: qRoom, text: $('impText').value, mode: mode }).then(function (r) {
+      var html = '<p class="ok"><b>' + r.added + ' soal diimpor.</b> Total sekarang ' + r.total + '.</p>';
+      if (r.errors.length) html += '<p class="warn">Dilewati:<br>' + r.errors.map(esc).join('<br>') + '</p>';
+      $('impResult').innerHTML = html; $('impText').value = ''; loadQuestions();
+    }).catch(function (er) {
+      var html = '<p class="bad">' + esc(er.message) + '</p>';
+      if (er.data && er.data.errors && er.data.errors.length) html += '<p class="warn">' + er.data.errors.map(esc).join('<br>') + '</p>';
+      $('impResult').innerHTML = html;
+    });
+  };
+
+  // =============================================================== QR
+  var qrInit = false;
+  function initQr() {
+    if (!qrInit && state) {
+      qrInit = true;
+      var host = location.hostname, port = location.port || (state.port || 80);
+      var isLocal = host === 'localhost' || host === '127.0.0.1';
+      var ips = state.lanIps || [];
+      $('qrServer').value = isLocal ? (ips[0] ? 'http://' + ips[0] + ':' + state.port : '') : location.origin;
+      $('ipChips').innerHTML = ips.map(function (ip) { return '<button class="chip" data-ip="' + esc(ip) + '">' + esc(ip) + '</button>'; }).join('');
+    }
+    checkQrWarn();
+  }
+  function checkQrWarn() { $('qrWarn').style.display = /\/\/(localhost|127\.0\.0\.1)/.test($('qrServer').value) ? 'block' : 'none'; }
+  $('qrServer').oninput = checkQrWarn;
+  $('ipChips').onclick = function (e) {
+    var ip = e.target.getAttribute('data-ip');
+    if (ip) { $('qrServer').value = 'http://' + ip + ':' + (state.port || 3000); checkQrWarn(); }
+  };
+  $('qrBtn').onclick = function () {
+    var server = $('qrServer').value.trim().replace(/\/+$/, '');
+    if (!/^https?:\/\/\S+$/i.test(server)) return toast('Isi alamat server, contoh http://192.168.1.5:3000');
+    var text = 'exambro://join?server=' + encodeURIComponent(server);
+    var rm = (state.rooms || []).filter(function (r) { return r.id === $('qrRoom').value; })[0];
+    if ($('qrToken').checked && rm) text += '&token=' + encodeURIComponent(rm.token);
+    apiJson('/admin/api/qr?text=' + encodeURIComponent(text)).then(function (m) {
+      var quiet = 4, total = m.size + quiet * 2, px = Math.max(3, Math.floor(320 / total));
+      var c = $('qrCanvas'); c.width = c.height = total * px; c.style.display = 'inline-block';
+      var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
+      for (var r = 0; r < m.size; r++) for (var col = 0; col < m.size; col++) {
+        if (m.rows[r].charAt(col) === '1') g.fillRect((col + quiet) * px, (r + quiet) * px, px, px);
+      }
+      $('qrText').textContent = 'Isi QR: ' + decodeURIComponent(text.replace(/\+/g, ' '));
+    }).catch(function (er) { toast(er.message); });
+  };
+
+  // --------------------------------------------------------- tambah peserta
+  $('saveParts').onclick = function () {
+    var lines = $('bulk').value.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+    var list = lines.map(function (l) {
+      var c = l.split(',').map(function (x) { return x.trim(); });
+      return { id: c[0], name: c[1], school: c[2], room: c[3], password: c[4] };
+    });
+    if (!list.length) return toast('Isi dulu daftar peserta');
+    post('/admin/api/participants', { list: list }).then(function (r) {
+      var html = '<p class="ok"><b>' + r.saved.length + ' peserta disimpan.</b> Catat kata sandi ini, tidak akan ditampilkan lagi:</p>' +
+        '<div class="scroll"><table><thead><tr><th>ID</th><th>Nama</th><th>Kata sandi</th></tr></thead><tbody>' +
+        r.saved.map(function (s) { return '<tr><td>' + esc(s.id) + '</td><td>' + esc(s.name) + '</td><td><code>' + esc(s.password) + '</code></td></tr>'; }).join('') +
+        '</tbody></table></div>';
+      if (r.errors.length) html += '<p class="bad">' + r.errors.map(esc).join('<br>') + '</p>';
+      $('partResult').innerHTML = html;
+      $('bulk').value = '';
+      refresh();
+    }).catch(function (er) { toast(er.message); });
+  };
+
+  // -------------------------------------------------------------- pengaturan
+  $('saveCfg').onclick = function () {
+    var body = { photoIntervalSec: Number($('cInterval').value) };
+    if ($('cProctor').value) body.proctorPassword = $('cProctor').value;
+    post('/admin/api/config', body).then(function () {
+      toast('Pengaturan disimpan'); $('cProctor').value = ''; cfgLoaded = false; refresh();
+    }).catch(function (er) { toast(er.message); });
+  };
+
+
+  // ================================================================= ROOM
+  function roomName(id) {
+    var r = ((state && state.rooms) || []).filter(function (x) { return x.id === id; })[0];
+    return r ? r.name : (id ? '(room dihapus)' : '');
+  }
+  function fillSelect(sel, keepId) {
+    var rooms = (state && state.rooms) || [];
+    var cur = keepId !== undefined ? keepId : sel.value;
+    sel.innerHTML = rooms.map(function (r) { return '<option value="' + esc(r.id) + '">' + esc(r.name) + '</option>'; }).join('');
+    if (rooms.some(function (r) { return r.id === cur; })) sel.value = cur;
+    else if (rooms.length) sel.value = rooms[0].id;
+    return sel.value;
+  }
+  function syncRoomSelects() {
+    qRoom = fillSelect($('soalRoom'), qRoom);
+    fillSelect($('hRoom'));
+    fillSelect($('qrRoom'));
+  }
+
+  function renderRooms() {
+    var rooms = (state && state.rooms) || [];
+    $('roomEmpty').style.display = rooms.length ? 'none' : 'block';
+    $('roomRows').innerHTML = rooms.map(function (r) {
+      var st = r.open ? '<span class="pill ok">Dibuka</span>' : '<span class="pill muted">Ditutup</span>';
+      var who = r.all ? 'Semua (' + r.assigned + ')' : r.assigned + ' terpilih';
+      return '<tr><td><b>' + esc(r.name) + '</b></td><td><code>' + esc(r.token) + '</code></td><td>' + st + '</td>' +
+        '<td>' + r.questions + (r.subtests ? ' <span class="muted">/ ' + r.subtests + ' subtes</span>' : '') + '</td><td>' + who + '</td>' +
+        '<td>' + r.started + '</td><td>' + r.finished + '</td><td>' + (r.avg == null ? '-' : r.avg) + '</td>' +
+        '<td class="row">' +
+        '<button class="btn sm ' + (r.open ? 'danger' : '') + '" data-ro="' + esc(r.id) + '" data-open="' + (r.open ? '0' : '1') + '">' + (r.open ? 'Tutup' : 'Buka') + '</button>' +
+        '<button class="btn ghost sm" data-rs="' + esc(r.id) + '">Soal</button>' +
+        '<button class="btn ghost sm" data-rh="' + esc(r.id) + '">Hasil</button>' +
+        '<button class="btn ghost sm" data-rq="' + esc(r.id) + '">QR</button>' +
+        '<button class="btn ghost sm" data-re="' + esc(r.id) + '">Edit</button>' +
+        '<button class="btn ghost sm" data-rd="' + esc(r.id) + '">Duplikat</button>' +
+        '<button class="btn ghost sm bad" data-rx="' + esc(r.id) + '">Hapus</button></td></tr>';
+    }).join('');
+  }
+
+  $('roomRows').onclick = function (e) {
+    var t = e.target, id;
+    function done(msg) { return function () { if (msg) toast(msg); return refresh(); }; }
+    function fail(er) { toast(er.message); }
+    if ((id = t.getAttribute('data-ro'))) {
+      var open = t.getAttribute('data-open') === '1';
+      if (!open && !confirm('Tutup room? Murid yang belum selesai akan langsung dinilai dengan jawaban yang sudah ada.')) return;
+      return post('/admin/api/room/open', { id: id, open: open }).then(function (r) {
+        toast(open ? 'Room dibuka' : 'Room ditutup' + (r.forced ? ', ' + r.forced + ' murid otomatis dinilai' : '')); return refresh();
+      }).catch(fail);
+    }
+    if ((id = t.getAttribute('data-rs'))) { qRoom = id; $('soalRoom').value = id; return showTab('soal'); }
+    if ((id = t.getAttribute('data-rh'))) { $('hRoom').value = id; return showTab('hasil'); }
+    if ((id = t.getAttribute('data-rq'))) { $('qrRoom').value = id; showTab('qr'); return $('qrBtn').click(); }
+    if ((id = t.getAttribute('data-re'))) return openRoomForm(id);
+    if ((id = t.getAttribute('data-rd'))) return post('/admin/api/room/duplicate', { id: id }).then(done('Room diduplikat (token baru, status ditutup)')).catch(fail);
+    if ((id = t.getAttribute('data-rx'))) {
+      if (!confirm('Hapus room beserta soal dan semua hasil murid di room ini? Tidak bisa dibatalkan.')) return;
+      return post('/admin/api/room/delete', { id: id }).then(done('Room dihapus')).catch(fail);
+    }
+  };
+
+  var pickSel = {};
+  function renderPick() {
+    var q = $('rfFilter').value.trim().toLowerCase();
+    var parts = ((state && state.participants) || []).slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+    var shown = parts.filter(function (p) { return !q || (p.name + ' ' + p.id + ' ' + (p.room || '')).toLowerCase().indexOf(q) >= 0; });
+    $('rfList').innerHTML = shown.map(function (p) {
+      return '<label class="inline" style="margin:2px 0"><input type="checkbox" data-pid="' + esc(p.id) + '"' + (pickSel[p.id] ? ' checked' : '') + '> ' +
+        esc(p.name) + ' <span class="muted">' + esc(p.id) + (p.room ? ' · ' + esc(p.room) : '') + '</span></label>';
+    }).join('') || '<span class="muted">Tidak ada peserta.</span>';
+    $('rfCount').textContent = Object.keys(pickSel).filter(function (k) { return pickSel[k]; }).length + ' dipilih';
+  }
+  $('rfList').onchange = function (e) { var id = e.target.getAttribute('data-pid'); if (id) { pickSel[id] = e.target.checked; renderPick(); } };
+  $('rfFilter').oninput = renderPick;
+  $('rfAll').onclick = function () { Array.prototype.forEach.call($('rfList').querySelectorAll('[data-pid]'), function (c) { pickSel[c.getAttribute('data-pid')] = true; }); renderPick(); };
+  $('rfNone').onclick = function () { pickSel = {}; renderPick(); };
+  Array.prototype.forEach.call(document.getElementsByName('rfWho'), function (r) {
+    r.onchange = function () { $('rfPickWrap').style.display = document.querySelector('input[name=rfWho]:checked').value === 'pick' ? 'block' : 'none'; renderPick(); };
+  });
+
+  function openRoomForm(id) {
+    var r = id ? ((state.rooms || []).filter(function (x) { return x.id === id; })[0]) : null;
+    $('rfTitle').textContent = r ? 'Edit room' : 'Room baru';
+    $('rfId').value = r ? r.id : '';
+    $('rfName').value = r ? r.name : '';
+    $('rfToken').value = r ? r.token : '';
+    $('rfDur').value = r ? r.durationMin : 0;
+    $('rfShufQ').checked = r ? r.shuffleQuestions : false;
+    $('rfShufO').checked = r ? r.shuffleOptions : false;
+    $('rfShow').checked = r ? r.showScore : true;
+    var pick = r && !r.all;
+    document.querySelector('input[name=rfWho][value=' + (pick ? 'pick' : 'all') + ']').checked = true;
+    $('rfPickWrap').style.display = pick ? 'block' : 'none';
+    pickSel = {}; if (pick) r.allowed.forEach(function (x) { pickSel[x] = true; });
+    $('rfFilter').value = '';
+    renderPick();
+    $('roomForm').style.display = 'block';
+    $('roomForm').scrollIntoView({ behavior: 'smooth' });
+  }
+  $('newRoomBtn').onclick = function () { openRoomForm(''); };
+  $('rfCancel').onclick = function () { $('roomForm').style.display = 'none'; };
+  $('rfSave').onclick = function () {
+    var pick = document.querySelector('input[name=rfWho]:checked').value === 'pick';
+    var body = {
+      id: $('rfId').value || undefined, name: $('rfName').value, token: $('rfToken').value, durationMin: Number($('rfDur').value) || 0,
+      shuffleQuestions: $('rfShufQ').checked, shuffleOptions: $('rfShufO').checked, showScore: $('rfShow').checked,
+      all: !pick, allowed: Object.keys(pickSel).filter(function (k) { return pickSel[k]; })
+    };
+    if (pick && !body.allowed.length) return toast('Pilih minimal satu murid, atau bagikan ke semua murid');
+    post('/admin/api/room', body).then(function (r) {
+      toast('Room disimpan. Token: ' + r.room.token); $('roomForm').style.display = 'none'; return refresh();
+    }).catch(function (er) { toast(er.message); });
+  };
+
+  // ================================================================ HASIL
+  var hdata = null;
+  function loadResults() {
+    syncRoomSelects();
+    var id = $('hRoom').value;
+    if (!id) { $('hStats').innerHTML = '<p class="muted">Belum ada room.</p>'; $('hRows').innerHTML = ''; $('hItems').innerHTML = ''; $('hDist').innerHTML = ''; return; }
+    apiJson('/admin/api/room/results?id=' + encodeURIComponent(id)).then(function (d) { hdata = d; renderResults(); }).catch(function (e) { toast(e.message); });
+  }
+  $('hRoom').onchange = loadResults;
+  $('hReload').onclick = loadResults;
+  $('hCsv').onclick = function () { var id = $('hRoom').value; if (id) download('/admin/api/room/results.csv?id=' + encodeURIComponent(id), 'hasil-room.csv'); };
+  $('hRegrade').onclick = function () {
+    var id = $('hRoom').value; if (!id) return;
+    post('/admin/api/room/regrade', { id: id }).then(function (r) { toast(r.regraded + ' nilai dihitung ulang'); loadResults(); }).catch(function (e) { toast(e.message); });
+  };
+
+  function renderResults() {
+    var d = hdata, s = d.stats;
+    function f(v) { return v == null ? '-' : v; }
+    $('hStats').innerHTML =
+      '<div class="stat"><b>' + s.assigned + '</b><span>Murid dibagi</span></div>' +
+      '<div class="stat"><b>' + s.started + '</b><span>Sudah mulai</span></div>' +
+      '<div class="stat"><b class="ok">' + s.finished + '</b><span>Selesai</span></div>' +
+      '<div class="stat"><b>' + f(s.avg) + '</b><span>Rata-rata nilai</span></div>' +
+      '<div class="stat"><b>' + f(s.max) + '</b><span>Tertinggi</span></div>' +
+      '<div class="stat"><b>' + f(s.min) + '</b><span>Terendah</span></div>' +
+      '<div class="stat"><b class="ok">' + f(s.avgCorrect) + '</b><span>Rata-rata benar</span></div>' +
+      '<div class="stat"><b class="bad">' + f(s.avgWrong) + '</b><span>Rata-rata salah</span></div>' +
+      '<div class="stat"><b class="warn">' + f(s.avgBlank) + '</b><span>Rata-rata kosong</span></div>';
+
+    var mx = Math.max.apply(null, d.dist.concat([1]));
+    $('hDist').innerHTML = d.dist.map(function (n, i) {
+      var lab = i === 9 ? '90-100' : (i * 10) + '-' + (i * 10 + 9);
+      return '<div class="row" style="margin:3px 0;flex-wrap:nowrap"><span style="width:56px" class="muted">' + lab + '</span>' +
+        '<div style="flex:1;background:var(--soft);border-radius:6px;height:16px"><div style="width:' + Math.round(n / mx * 100) + '%;background:linear-gradient(90deg,#4f46e5,#7c3aed);height:16px;border-radius:6px"></div></div>' +
+        '<b style="width:28px;text-align:right">' + n + '</b></div>';
+    }).join('');
+
+    $('hRows').innerHTML = d.rows.map(function (r) {
+      var cls = r.status === 'selesai' ? 'ok' : (r.status === 'mengerjakan' ? 'warn' : 'muted');
+      return '<tr><td>' + esc(r.name) + '<div class="muted" style="font-size:11px">' + esc(r.id) + '</div></td><td class="' + cls + '">' + r.status + '</td>' +
+        '<td class="ok">' + f(r.correct) + '</td><td class="bad">' + f(r.wrong) + '</td><td class="warn">' + f(r.blank) + '</td>' +
+        '<td><b>' + f(r.score) + '</b></td><td>' + f(r.durationMin) + '</td><td class="' + (r.violations ? 'warn' : '') + '">' + r.violations + '</td>' +
+        '<td><button class="btn ghost sm" data-hd="' + esc(r.id) + '">Detail</button></td></tr>';
+    }).join('') || '<tr><td colspan="9" class="muted">Belum ada murid yang dibagi.</td></tr>';
+
+    $('hItems').innerHTML = d.items.map(function (it) {
+      var cls = it.pct == null ? 'muted' : (it.pct < 40 ? 'bad' : (it.pct < 70 ? 'warn' : 'ok'));
+      var dist = it.dist ? it.dist.map(function (n, i) {
+        var right = it.key.charAt(0) === String.fromCharCode(65 + i);
+        return '<span class="' + (right ? 'ok' : 'muted') + '">' + String.fromCharCode(65 + i) + ':' + n + '</span>';
+      }).join(' ') : '<span class="muted">isian</span>';
+      return '<tr><td>' + it.no + '</td><td>' + esc(it.sub) + '</td><td>' + esc(it.text) + '</td><td>' + esc(it.key) + '</td>' +
+        '<td class="ok">' + it.correct + '</td><td class="bad">' + it.wrong + '</td><td class="warn">' + it.blank + '</td>' +
+        '<td class="' + cls + '"><b>' + (it.pct == null ? '-' : it.pct + '%') + '</b></td><td>' + dist + '</td></tr>';
+    }).join('') || '<tr><td colspan="9" class="muted">Belum ada soal.</td></tr>';
+  }
+  $('hRows').onclick = function (e) {
+    var id = e.target.getAttribute('data-hd');
+    if (id) openDetail(id, $('hRoom').value);
+  };
+
+  // ------------------------------------------------------------------ ekspor
+  function download(path, name) {
+    api(path).then(function (r) { return r.blob(); }).then(function (b) {
+      var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    });
+  }
+  $('exportBtn').onclick = function () { download('/admin/api/export.csv', 'log-ujian.csv'); };
+  $('exportNilai').onclick = function () { download('/admin/api/export-nilai.csv', 'nilai-ujian.csv'); };
+
+  syncTypeUi();
+  if (key) doLogin(key).catch(function () { doLogout(); });
+})();
+</script>
+</body>
+</html>
